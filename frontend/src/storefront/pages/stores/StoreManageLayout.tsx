@@ -24,6 +24,7 @@ import { useStoreManageScope } from '../../features/stores/storeManageScope'
 import { MediaImg } from '../../../shared/media/MediaImg'
 import { ToastHost } from './ui/Toast'
 import { supplierStatusPill, useDropshipRole } from '../../../packages/dropship'
+import { SellerInstallPrompt } from '../../features/install/InstallAppSheet'
 
 /** The phone strip's status colours (full class names, so Tailwind keeps them). */
 const STRIP_TONE = {
@@ -410,6 +411,10 @@ export function StoreManageLayout() {
 
       {/* "Saved ✓" confirmations for instant saves (stores/ui `showToast`). */}
       <ToastHost />
+
+      {/* Phones only: "Install UnieMax" sheet on a later visit. The seller's
+          own view only — never while an admin is acting on their shop. */}
+      {scope.mode === 'owner' && <SellerInstallPrompt />}
     </div>
   )
 }

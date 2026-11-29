@@ -11,6 +11,7 @@ import {
   ShieldIcon,
   TextField,
 } from '../ui/form'
+import { Button } from '../ui/Button'
 
 /**
  * Add a verified identifier (mobile number or email) to the signed-in
@@ -176,16 +177,16 @@ function VerifyIdentifierForm({
             {busy ? 'Sending…' : 'Send verification code'}
           </PrimaryButton>
           {onCancel && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 setError('')
                 onCancel()
               }}
-              className="text-xs text-muted hover:text-fg"
             >
               Cancel
-            </button>
+            </Button>
           )}
         </div>
         <p className="text-xs text-muted">{copy.help}</p>

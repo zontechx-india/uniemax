@@ -237,6 +237,16 @@ export function ShareIcon({ className }: { className?: string }) {
   )
 }
 
+/** Apple's Share symbol (box + up arrow) — for "tap Share" steps on iPhone. */
+export function IosShareIcon({ className }: { className?: string }) {
+  return (
+    <Svg className={className}>
+      <path d="M12 3v12M8 7l4-4 4 4" />
+      <path d="M8 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-2" />
+    </Svg>
+  )
+}
+
 export function CheckIcon({ className }: { className?: string }) {
   return (
     <Svg className={className}>

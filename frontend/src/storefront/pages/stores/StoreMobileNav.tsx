@@ -4,12 +4,15 @@ import { Link, NavLink } from 'react-router-dom'
 import { Dialog } from '../../../shared/ui/Dialog'
 import { useSlidingPill } from '../../../shared/ui/useSlidingPill'
 import { useStoreManageScope } from '../../features/stores/storeManageScope'
+import { useInstallPlatform } from '../../../shared/pwa/installPrompt'
+import { InstallAppSheet } from '../../features/install/InstallAppSheet'
 import {
   BoxIcon,
   CartIcon,
   ChartIcon,
   ChevronRightIcon,
   DotsIcon,
+  DownloadIcon,
   PaletteIcon,
   StoreIcon,
   TruckIcon,
@@ -58,9 +61,11 @@ export function StoreMobileNav({
   ...data
 }: NavData & { storeName: string }) {
   const [moreOpen, setMoreOpen] = useState(false)
+  const [installOpen, setInstallOpen] = useState(false)
+  const installPlatform = useInstallPlatform()
   const active = useActiveSection()
   const groups = useSectionGroups()
-  const { indexPath } = useStoreManageScope()
+  const { indexPath, mode } = useStoreManageScope()
   const sectionLink = useSectionLink()
 
   // Only tabs this mode can open (an admin's mount hides some sections).
@@ -151,6 +156,24 @@ export function StoreMobileNav({
       >
         <SectionSheetList data={data} onNavigate={() => setMoreOpen(false)} />
         <div className="border-t border-line px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          {/* Always here (when this phone can install), so a seller who
+              said "Not now" to the popup can still install later. */}
+          {installPlatform && mode === 'owner' && (
+            <button
+              type="button"
+              onClick={() => {
+                setMoreOpen(false)
+                setInstallOpen(true)
+              }}
+              className="flex min-h-[52px] w-full items-center gap-3 rounded-xl px-2.5 text-left text-base font-medium text-fg/80 transition-colors hover:bg-fg/5 hover:text-fg"
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-fg/5">
+                <DownloadIcon className="h-[18px] w-[18px]" />
+              </span>
+              <span className="flex-1">Install the app</span>
+              <ChevronRightIcon className="h-4 w-4 text-muted" />
+            </button>
+          )}
           <Link
             to={indexPath}
             className="flex min-h-[52px] items-center gap-3 rounded-xl px-2.5 text-base font-medium text-fg/80 transition-colors hover:bg-fg/5 hover:text-fg"
@@ -163,6 +186,12 @@ export function StoreMobileNav({
           </Link>
         </div>
       </Dialog>
+
+      <InstallAppSheet
+        open={installOpen}
+        platform={installPlatform}
+        onClose={() => setInstallOpen(false)}
+      />
     </>
   )
 }

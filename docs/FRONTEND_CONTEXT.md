@@ -3368,6 +3368,26 @@ The **admin console installs too, on its own host** (`admin.uniemax.com`,
 would point at the shop, so `main.tsx` removes the manifest link there and the
 console is not installable on that path.
 
+**The "Install UnieMax" sheet (sellers, phones only).** A website can't
+install itself, and each browser allows a different amount, so
+`shared/pwa/installPrompt.ts` works out which sheet a phone can show:
+**Android** (Chrome / Edge / Samsung) — `initInstallPrompt()` runs in
+`storefront/main.tsx` before React, keeps `beforeinstallprompt` (calling
+`preventDefault()`, which hides Chrome's own mini-banner; the browser menu's
+install still works) and the sheet's **Install** button calls its `prompt()`;
+**iPhone / iPad** — Apple allows no install button, so the sheet shows the
+three Share → Add to Home Screen steps (`IosShareIcon`); **in-app browsers,
+desktop, already installed** — nothing. `appinstalled` or a standalone launch
+marks the device installed (`um.install` in localStorage).
+`storefront/features/install/InstallAppSheet.tsx` is the sheet (shared
+`Dialog`, ink **Install**). `SellerInstallPrompt`, mounted by
+`StoreManageLayout` in owner mode only (never the admin view), opens it 4 s
+after arrival when `shouldAutoPrompt()` allows: from the **second** dashboard
+session, at most once per session, any close snoozes it **30 days**, and after
+**3** closes it never auto-shows again (`test/installPrompt.test.ts`). The
+**More** sheet (`StoreMobileNav`) always has an **Install the app** row while
+the phone can install, so a seller who closed the popup can still install.
+
 **Dev looks different from prod once installed.** Dev and prod run the same
 build, so a small inline script in the head of `index.html` and `admin.html`
 checks the host: on `*.dev.uniemax.zontechx.com` (and localhost) it points the
@@ -3798,7 +3818,7 @@ frontend/
     │           │                        #   bank accounts instead)
     │           ├── StoreManageLayout.tsx# Desktop: sticky sections card + <Outlet/>; phone: store strip + tab bar
     │           ├── StoreSectionNav.tsx  # Desktop collapsible groups / icon rail; SectionSheetList (phone More sheet)
-    │           ├── StoreMobileNav.tsx   # Phone tab bar (Home·Orders·Products·Design·More) + More sheet
+    │           ├── StoreMobileNav.tsx   # Phone tab bar (Home·Orders·Products·Design·More) + More sheet (incl. "Install the app")
     │           ├── usePublishActions.ts # Publish / offline-confirm / share state + whatsAppShareUrl
     │           ├── SetupChecklist.tsx   # Dashboard steppers: "Get your shop live" / "Take online payments"
     │           ├── setupSteps.ts        # launchSteps / payoutSteps / stepAction / stepMissing (readiness reading)
