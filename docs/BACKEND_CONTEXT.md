@@ -910,7 +910,9 @@ WhatsApp Cloud API; setup: `backend/README.md`.
   order no., store) — or, once **`order_delivered_receipt`** (same three values plus a
   **document header**) is approved in WhatsApp Manager, that template with the order
   receipt PDF (Meta fetches `GET /api/v1/public/stores/:slug/orders/:orderId/receipt`;
-  the switch is automatic, `receiptTemplateReady`) — to the checkout phone, else the account's. Cancelled has no
+  the switch is automatic, `receiptTemplateReady`; if Meta refuses the receipt send — 132001
+  before it is Active, a bad document — it goes once more as plain `order_delivered`,
+  `whatsapp.receiptFallback.ts`, except allowlist / opt-out refusals) — to the checkout phone, else the account's. Cancelled has no
   template. All language `en`; an empty value is sent as `NA`, whitespace collapsed.
   Fire-and-forget: a refused or failed send is logged with the order id and never
   touches the order. Off until `startOrderMessages` runs in `server.ts` with

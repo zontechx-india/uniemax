@@ -7,6 +7,7 @@ import { resolveProfile } from "../stores/storeProfile.schema.js";
 import { availableTemplates, sendTemplate } from "./whatsapp.service.js";
 import { fillTemplateBody } from "./whatsapp.templates.js";
 import { toWaId } from "./whatsapp.webhook.js";
+import { sendWithReceiptFallback, type SentResult } from "./whatsapp.receiptFallback.js";
 import { publicReceiptUrl, receiptFileName } from "../orders/orderReceipt.js";
 
 /**
@@ -129,24 +130,29 @@ async function receiptTemplateReady(logger: FastifyBaseLogger): Promise<boolean>
   return !!templates?.some((t) => t.name === RECEIPT_TEMPLATE && t.language === LANGUAGE && t.sendable);
 }
 
-/** Sends a prepared message and returns Meta's message id. Throws on refusal. */
+/**
+ * Sends a prepared message. Delivered goes with the receipt PDF when that
+ * template is approved, falling back once to the plain one if Meta refuses it
+ * (see whatsapp.receiptFallback.ts). Throws when the message can't go at all.
+ */
 async function deliverPrepared(
   message: PreparedMessage & { to: string },
   logger: FastifyBaseLogger,
-): Promise<string | null> {
+): Promise<SentResult> {
   const receipt = message.receipt && (await receiptTemplateReady(logger)) ? message.receipt : null;
-  const result = await sendTemplate(
-    {
-      to: message.to,
-      templateName: receipt ? RECEIPT_TEMPLATE : message.templateName,
-      languageCode: LANGUAGE,
-      bodyParams: message.bodyParams,
-      buttonParams: [],
-      header: receipt ? { type: "document", link: receipt.link, filename: receipt.filename } : null,
-    },
-    logger,
+  const result = await sendWithReceiptFallback(message, receipt, RECEIPT_TEMPLATE, (send) =>
+    sendTemplate(
+      { to: message.to, languageCode: LANGUAGE, buttonParams: [], ...send },
+      logger,
+    ),
   );
-  return result.messages?.[0]?.id ?? null;
+  if (result.receiptError) {
+    logger.warn(
+      { wa: { template: RECEIPT_TEMPLATE, reason: result.receiptError } },
+      "whatsapp: receipt send refused — sent the plain delivered message instead",
+    );
+  }
+  return result;
 }
 
 /** The automatic send: never throws — a refused send is logged and skipped. */
@@ -162,8 +168,11 @@ async function send(
     return;
   }
   try {
-    const wamid = await deliverPrepared({ ...message, to }, logger);
-    logger.info({ wa: { ...wa, wamid } }, "whatsapp: order message sent");
+    const sent = await deliverPrepared({ ...message, to }, logger);
+    logger.info(
+      { wa: { ...wa, template: sent.templateName, wamid: sent.wamid, withReceipt: sent.withReceipt } },
+      "whatsapp: order message sent",
+    );
   } catch (error) {
     // 403 = not on the dev allowlist, 409 = opted out: expected, not a fault.
     const expected =
@@ -325,12 +334,13 @@ export async function previewOrderWhatsAppMessage(
   const prepared = await prepareManual(orderId, message);
   if (!prepared) throw new HttpError(422, "This order has no store to message");
   const templates = env.WA_ENABLED ? await availableTemplates(logger) : null;
-  const template = templates?.find(
-    (t) => t.name === prepared.templateName && t.language === LANGUAGE,
-  );
+  // Delivered shows the receipt template when it is the one that will go.
+  const templateName =
+    prepared.receipt && (await receiptTemplateReady(logger)) ? RECEIPT_TEMPLATE : prepared.templateName;
+  const template = templates?.find((t) => t.name === templateName && t.language === LANGUAGE);
   return {
     to: prepared.to,
-    templateName: prepared.templateName,
+    templateName,
     language: LANGUAGE,
     bodyParams: prepared.bodyParams,
     header: template?.header ?? null,
@@ -356,6 +366,6 @@ export async function sendOrderWhatsApp(
   if (!prepared || !to) {
     throw new HttpError(422, "This order has no usable phone number for that message");
   }
-  const wamid = await deliverPrepared({ ...prepared, to }, logger);
-  return { to, templateName: prepared.templateName, wamid };
+  const sent = await deliverPrepared({ ...prepared, to }, logger);
+  return { to, templateName: sent.templateName, wamid: sent.wamid };
 }

@@ -202,10 +202,10 @@ We look forward to serving you again!
 | {{2}} | Order ID (no `#`) | ORD12345 |
 | {{3}} | Store name | Fashion Hub |
 
-### 3.5 `order_delivered_receipt` — to create
+### 3.5 `order_delivered_receipt`
 
-- **Category:** Utility · **Language:** `en` · **Status:** not created yet
-- **Send to:** Customer · **When:** Order is delivered (replaces `order_delivered` once approved — automatic, no deploy)
+- **Category:** Utility · **Language:** `en` · **Status:** Approved (29 Nov 2026)
+- **Send to:** Customer · **When:** Order is delivered (replaces `order_delivered` once approved — automatic, no deploy). If Meta refuses it (e.g. 132001 before it is Active, or the PDF), the app sends `order_delivered` once instead.
 - **Header:** **Document** (the receipt PDF, `Receipt-{order no}.pdf`, sent by the app) · **Footer / Buttons:** none
 - Same three values as `order_delivered`.
 
@@ -213,7 +213,7 @@ We look forward to serving you again!
 Hi {{1}},
 Your order #{{2}} has been successfully delivered! 🎉
 Your receipt is attached.
-Thank you for shopping with {{3}}.
+Thank you for shopping with {{3}}. 😊
 ```
 
 | Var | Field | Example |
