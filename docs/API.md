@@ -220,12 +220,20 @@ identifiers** and can only be changed via the verified linking flow below.
 ### `GET /api/v1/auth/me/orders` 🔒 customer
 The customer's own orders (most recent first), each with its line items.
 
+### `POST /api/v1/auth/me/password/code` 🔒 customer → `201`
+Body `{}`. Emails a code (purpose `PASSWORD_RESET`, bound to this customer) to the
+account's **own** email. `400` if the account has no email (a password signs in with
+the email — link one first). Same response shape as other code sends.
+
 ### `POST /api/v1/auth/me/password` 🔒 customer
 ```jsonc
-{ "currentPassword": "old…", "newPassword": "new…" }
+{ "currentPassword": "old…", "newPassword": "new…" }   // change
+{ "code": "531542", "newPassword": "new…" }            // set first / forgot current
 ```
-Changes the password (`401` if `currentPassword` is wrong). On a social/OTP-only account
-(no password yet) `currentPassword` is omitted — this **sets** the first password.
+Proof is **either** `currentPassword` **or** `code` (from `/me/password/code`), never
+both (`400`). An account with no password yet **must** send `code` (`400` otherwise) —
+a signed-in session alone never sets a password. `401` if `currentPassword` is wrong or
+the code is invalid/expired. `400` if the account has no email.
 Every **other** session is revoked (a leaked password must not leave stolen sessions
 alive); the session that made the change stays signed in. Response:
 `{ "passwordChanged": true, "revokedSessions": 2 }`.

@@ -196,29 +196,61 @@ export async function resetPassword(input: ResetPasswordInput) {
   return { passwordReset: true };
 }
 
+/** The signed-in customer's email — the only place a password code is sent. */
+async function passwordCodeTarget(customerId: string) {
+  const row = await prisma.customer.findUnique({
+    where: { id: customerId },
+    select: { email: true, passwordHash: true },
+  });
+  if (!row) throw HttpError.unauthorized("Account no longer exists");
+  if (!row.email) {
+    throw HttpError.badRequest(
+      "Link an email to your account first — a password signs in with your email.",
+    );
+  }
+  const target = {
+    channel: "EMAIL",
+    destination: row.email,
+    purpose: "PASSWORD_RESET",
+    customerId,
+  } as const;
+  return { target, passwordHash: row.passwordHash };
+}
+
 /**
- * Change the password (requires the current one), or set a first password on
- * a social/OTP-only account (no current password to give). Every OTHER
- * session is revoked — if the password was changed because it leaked, a
- * session already stolen with it must not survive the change; the session
- * that proved the current password stays signed in.
+ * Signed-in step 1 for setting a first password, or for a customer who forgot
+ * the current one: email a code to the account's own email. Bound to this
+ * customer, so it can't be spent on any other account.
+ */
+export async function requestPasswordCode(customerId: string) {
+  const { target } = await passwordCodeTarget(customerId);
+  const issued = await issueCode(target);
+  return codeIssueResponse(target, issued);
+}
+
+/**
+ * Set or change the password. Proof is either the current password, or a
+ * code from `requestPasswordCode` (required when the account has no password
+ * yet — a stolen session alone must never be enough to plant a password).
+ * Every OTHER session is revoked — if the password was changed because it
+ * leaked, a session already stolen with it must not survive the change; the
+ * session that made the change stays signed in.
  */
 export async function changePassword(
   customerId: string,
   input: ChangePasswordInput,
   currentSessionId?: string,
 ) {
-  const row = await prisma.customer.findUnique({
-    where: { id: customerId },
-    select: { passwordHash: true },
-  });
-  if (!row) throw HttpError.unauthorized("Account no longer exists");
+  const { target, passwordHash: currentHash } = await passwordCodeTarget(customerId);
 
-  if (row.passwordHash) {
-    if (!input.currentPassword) {
-      throw HttpError.badRequest("Current password is required.");
-    }
-    const valid = await hasher().verify(input.currentPassword, row.passwordHash);
+  if (input.code) {
+    await consumeCode({ ...target, code: input.code });
+  } else if (!currentHash) {
+    throw HttpError.badRequest("Enter the code we emailed you to set your password.");
+  } else if (!input.currentPassword) {
+    throw HttpError.badRequest("Current password is required.");
+  } else {
+    const valid = await hasher().verify(input.currentPassword, currentHash);
     if (!valid) throw HttpError.unauthorized("Current password is incorrect.");
   }
 

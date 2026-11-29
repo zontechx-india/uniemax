@@ -1,12 +1,24 @@
 import { useState } from 'react'
 import { usePrivatePageTitle } from '../../shared/seo'
+import { customerAuth } from '../../shared/auth/authApi'
 import type { Customer } from '../../shared/auth/authApi'
 import { VerifyEmailForm, VerifyPhoneForm } from '../../shared/auth/VerifyPhoneForm'
-import { SuccessNote, MailIcon as FormMailIcon, PhoneIcon } from '../../shared/ui/form'
+import {
+  ErrorNote,
+  InfoNote,
+  SuccessNote,
+  LockIcon as FormLockIcon,
+  MailIcon as FormMailIcon,
+  PasswordToggle,
+  PhoneIcon,
+  PrimaryButton,
+  ShieldIcon,
+  TextField,
+} from '../../shared/ui/form'
 import { useCustomerSession } from '../app/sessionContext'
 import { useMarketSession } from '../app/marketSession'
 import { Avatar } from '../layout/Avatar'
-import { CheckIcon, MailIcon, PhoneCallIcon } from '../layout/icons'
+import { CheckIcon, LockIcon, MailIcon, PhoneCallIcon } from '../layout/icons'
 import { Button } from '../../shared/ui/Button'
 
 /**
@@ -83,7 +95,7 @@ export function ProfilePage() {
               hint={
                 customer.hasPassword
                   ? 'Used to sign in with your password.'
-                  : 'Linked to your account. You sign in with your mobile number.'
+                  : 'Set a password below to also sign in with this email.'
               }
             />
           ) : (
@@ -114,6 +126,12 @@ export function ProfilePage() {
               }}
             />
           )}
+
+          {/* Password (set a first one, or change it) */}
+          <PasswordSection
+            customer={customer}
+            onChanged={(updated) => signedIn(updated)}
+          />
 
           {/* Alternate phone (contact only, not a sign-in method) */}
           {customer.altPhone && (
@@ -175,6 +193,259 @@ function VerifiedChip() {
       <CheckIcon className="h-3 w-3" />
       Verified
     </span>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Password — set a first one, change it, or reset a forgotten one     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Three ways in, all over `POST /auth/me/password`:
+ * - **Set** (no password yet): a code is emailed to the account's email
+ *   (`/me/password/code`) and must be entered with the new password — a
+ *   signed-in session alone is never enough to plant a password.
+ * - **Change**: current password + new password.
+ * - **Forgot** (from Change): same as Set — emailed code + new password.
+ * A password only signs in together with an email, so with no email the row
+ * just points at the email row above (same page — no detour). After success
+ * `/me` is re-read so `hasPassword` flips and the row switches to "Change".
+ */
+type PasswordMode = 'closed' | 'current' | 'code'
+
+function PasswordSection({
+  customer,
+  onChanged,
+}: {
+  customer: Customer
+  onChanged: (customer: Customer) => void
+}) {
+  const [mode, setMode] = useState<PasswordMode>('closed')
+  const [current, setCurrent] = useState('')
+  const [code, setCode] = useState('')
+  const [next, setNext] = useState('')
+  const [show, setShow] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState('')
+  const [done, setDone] = useState('')
+
+  const isSet = customer.hasPassword
+  const nextValid = next.length >= 8
+  const proofValid = mode === 'current' ? current.length > 0 : code.length >= 4
+  const canSave = !busy && nextValid && proofValid
+
+  function close() {
+    setMode('closed')
+    setCurrent('')
+    setCode('')
+    setNext('')
+    setShow(false)
+    setError('')
+  }
+
+  /** Emails a code and switches to the code form (also used for "Resend"). */
+  async function sendCode() {
+    if (sending) return
+    setError('')
+    setDone('')
+    setSending(true)
+    try {
+      await customerAuth.requestPasswordCode()
+      setCode('')
+      setMode('code')
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setSending(false)
+    }
+  }
+
+  async function save() {
+    if (!canSave) return
+    setError('')
+    setBusy(true)
+    try {
+      const res = await customerAuth.changePassword(
+        mode === 'current'
+          ? { currentPassword: current, newPassword: next }
+          : { code, newPassword: next },
+      )
+      const others =
+        res.revokedSessions > 0 ? ' You were signed out on your other devices.' : ''
+      setDone(
+        isSet
+          ? `Password changed.${others}`
+          : `Password set — you can now sign in with ${customer.email} and this password.${others}`,
+      )
+      close()
+      onChanged(await customerAuth.me())
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const enterSaves = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    void save()
+  }
+
+  const newPasswordField = (
+    <TextField
+      label={isSet ? 'New password' : 'Create a password'}
+      type={show ? 'text' : 'password'}
+      autoComplete="new-password"
+      icon={<FormLockIcon />}
+      value={next}
+      onChange={(e) => {
+        setError('')
+        setNext(e.target.value)
+      }}
+      onKeyDown={enterSaves}
+      trailing={<PasswordToggle show={show} onToggle={() => setShow((s) => !s)} />}
+      hint="At least 8 characters."
+    />
+  )
+
+  return (
+    <div className="flex items-start gap-3 py-4 first:pt-0 last:pb-0">
+      <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-surface-alt text-muted">
+        <LockIcon className="h-4 w-4" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-medium text-muted">Password</p>
+
+        {done && mode === 'closed' && (
+          <div className="mt-2">
+            <SuccessNote>{done}</SuccessNote>
+          </div>
+        )}
+
+        {mode === 'closed' && (
+          <>
+            <p className="mt-0.5 text-sm text-fg">
+              {isSet ? '••••••••' : <span className="text-muted">No password yet.</span>}
+            </p>
+            <p className="mt-1 text-xs text-muted">
+              {isSet
+                ? 'Used with your email to sign in.'
+                : customer.email
+                  ? `Set a password to also sign in with ${customer.email}. We'll email you a code to confirm it's you.`
+                  : 'Link an email above first — a password signs in together with your email.'}
+            </p>
+            {error && (
+              <div className="mt-2">
+                <ErrorNote>{error}</ErrorNote>
+              </div>
+            )}
+            {isSet ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setDone('')
+                  setMode('current')
+                }}
+                className="mt-3"
+              >
+                <FormLockIcon />
+                Change password
+              </Button>
+            ) : (
+              customer.email && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={sendCode}
+                  disabled={sending}
+                  className="mt-3"
+                >
+                  <FormLockIcon />
+                  {sending ? 'Sending code…' : 'Set password'}
+                </Button>
+              )
+            )}
+          </>
+        )}
+
+        {mode === 'current' && (
+          <div className="mt-2 max-w-sm space-y-3">
+            <div>
+              <TextField
+                label="Current password"
+                type={show ? 'text' : 'password'}
+                autoComplete="current-password"
+                icon={<FormLockIcon />}
+                value={current}
+                onChange={(e) => {
+                  setError('')
+                  setCurrent(e.target.value)
+                }}
+                onKeyDown={enterSaves}
+                autoFocus
+              />
+              <div className="mt-1.5 text-right">
+                <Button variant="ghost" size="sm" onClick={sendCode} disabled={sending}>
+                  {sending ? 'Sending code…' : 'Forgot current password?'}
+                </Button>
+              </div>
+            </div>
+            {newPasswordField}
+            {error && <ErrorNote>{error}</ErrorNote>}
+            <div className="flex items-center gap-3">
+              <PrimaryButton type="button" onClick={save} disabled={!canSave}>
+                {busy ? 'Saving…' : 'Change password'}
+              </PrimaryButton>
+              <Button variant="ghost" size="sm" onClick={close}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {mode === 'code' && (
+          <div className="mt-2 max-w-sm space-y-3">
+            <InfoNote>
+              We emailed a code to{' '}
+              <span className="font-medium text-fg">{customer.email}</span>. It
+              confirms it&apos;s you.
+            </InfoNote>
+            <TextField
+              label="Verification code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={8}
+              placeholder="Enter the code"
+              icon={<ShieldIcon />}
+              value={code}
+              onChange={(e) => {
+                setError('')
+                setCode(e.target.value.replace(/\D/g, ''))
+              }}
+              onKeyDown={enterSaves}
+              autoFocus
+              className="tracking-[0.3em]"
+            />
+            {newPasswordField}
+            {error && <ErrorNote>{error}</ErrorNote>}
+            <div className="flex flex-wrap items-center gap-3">
+              <PrimaryButton type="button" onClick={save} disabled={!canSave}>
+                {busy ? 'Saving…' : isSet ? 'Reset password' : 'Set password'}
+              </PrimaryButton>
+              <Button variant="ghost" size="sm" onClick={sendCode} disabled={sending}>
+                {sending ? 'Sending…' : 'Resend code'}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={close}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
   )
 }
 

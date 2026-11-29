@@ -40,11 +40,21 @@ export const resetPasswordSchema = z.object({
   newPassword: passwordSchema,
 });
 
-/** Set (social/OTP-only account) or change (password account) the password. */
-export const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1).optional(),
-  newPassword: passwordSchema,
-});
+/**
+ * Set or change the signed-in customer's password. Proof is EITHER the
+ * current password (normal change) OR a code emailed by `/me/password/code`
+ * (first password on an OTP-only account, or "forgot my current password").
+ */
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1).optional(),
+    code: codeSchema.optional(),
+    newPassword: passwordSchema,
+  })
+  .refine((v) => !(v.currentPassword && v.code), {
+    message: "Send either currentPassword or code, not both",
+    path: ["code"],
+  });
 
 // ---- Google sign-in --------------------------------------------------------
 

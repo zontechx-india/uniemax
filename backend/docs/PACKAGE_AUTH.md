@@ -85,11 +85,13 @@ LOGIN
 PASSWORD
   POST /password/forgot {email}      → always 201; code emailed only if account exists
   POST /password/reset  {email, code, newPassword}      → revokes ALL sessions
-  POST /me/password 🔒  {currentPassword?, newPassword} → change (or set first)
+  POST /me/password/code 🔒  {}      → code emailed to the account's own email
+  POST /me/password 🔒  {currentPassword | code, newPassword} → change, set first
+                        (code required), or forgot-current (code); revokes OTHER sessions
 
-LINK A PHONE (enables OTP login)
-  POST /me/link/request 🔒 {phone}   → 409 if owned elsewhere; code sent
-  POST /me/link/verify  🔒 {phone, code}                → phone set + verified
+LINK A PHONE OR EMAIL
+  POST /me/link/request 🔒 {phone | email}   → 409 if owned elsewhere; code sent
+  POST /me/link/verify  🔒 {phone | email, code}        → identifier set + verified
 
 SESSIONS (per surface: /auth and /admin/auth)
   POST /{web,mobile}/refresh · /logout · /logout-all
@@ -282,8 +284,8 @@ working, optionally delete the dev-bypass block in `verification.service.ts`
 ├── POST /password/forgot · /password/reset
 ├── POST /{web,mobile}/refresh|logout|logout-all
 ├── GET|PATCH /me · GET /me/orders            🔒
-├── POST /me/password                         🔒
-└── POST /me/link/request · /me/link/verify   🔒  (adds phone → enables OTP login)
+├── POST /me/password/code · /me/password     🔒
+└── POST /me/link/request · /me/link/verify   🔒  (adds the missing phone or email)
 ```
 
 ## 10. Extraction Seams (for a future auth microservice)

@@ -100,6 +100,23 @@ export const customerAuth = {
     return call<Customer>(http.post(`${AUTH}/me/link/verify`, input))
   },
 
+  // Password from the profile. Proof is the current password, OR a code from
+  // `requestPasswordCode()` (emailed to the account's email) — required for a
+  // first password, and the "forgot current password" path. Every OTHER
+  // session is signed out.
+  requestPasswordCode() {
+    return call<CodeSent>(http.post(`${AUTH}/me/password/code`, {}))
+  },
+  changePassword(input: {
+    currentPassword?: string
+    code?: string
+    newPassword: string
+  }) {
+    return call<{ passwordChanged: boolean; revokedSessions: number }>(
+      http.post(`${AUTH}/me/password`, input),
+    )
+  },
+
   // Session — `refresh()` is single-flight (see `refreshSession` in http.ts);
   // a 401 anywhere already refreshes + replays automatically, so call this
   // only where a *non-401* response means "the access cookie expired" (the

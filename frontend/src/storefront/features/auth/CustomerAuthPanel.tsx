@@ -38,7 +38,7 @@ import {
   ShieldIcon,
   PhoneIcon,
   UserIcon,
-  EyeIcon,
+  PasswordToggle,
   GoogleIcon,
 } from '../../../shared/ui/form'
 
@@ -791,19 +791,6 @@ function GoogleSignIn({
 /* ------------------------------------------------------------------ */
 /* Small shared bits                                                   */
 /* ------------------------------------------------------------------ */
-
-function PasswordToggle({ show, onToggle }: { show: boolean; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-label={show ? 'Hide password' : 'Show password'}
-      className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition hover:bg-surface-alt hover:text-fg"
-    >
-      <EyeIcon off={show} />
-    </button>
-  )
-}
 
 function BackLink({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (

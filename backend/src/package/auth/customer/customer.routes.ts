@@ -58,6 +58,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
   app.get("/me", { preHandler: requireCustomer }, controller.me);
   app.patch("/me", { preHandler: requireCustomer }, controller.updateMe);
   app.get("/me/orders", { preHandler: requireCustomer }, controller.myOrders);
+  app.post("/me/password/code", { preHandler: requireCustomer, config: SEND_CODE }, controller.requestPasswordCode);
   app.post("/me/password", { preHandler: requireCustomer, config: VERIFY }, controller.changePassword);
 
   // Protected: link a second identifier (e.g. add a phone for OTP sign-in)

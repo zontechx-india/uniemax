@@ -142,6 +142,11 @@ export async function myOrders(request: FastifyRequest) {
   });
 }
 
+export async function requestPasswordCode(request: FastifyRequest, reply: FastifyReply) {
+  const result = await passwordStrategy.requestPasswordCode(currentCustomerId(request));
+  return reply.status(201).send(ok(result));
+}
+
 export async function changePassword(request: FastifyRequest) {
   const input = changePasswordSchema.parse(request.body);
   // The current session survives the change; all others are revoked.

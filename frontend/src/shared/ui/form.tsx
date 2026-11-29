@@ -397,3 +397,17 @@ export function EyeIcon({ off = false }: { off?: boolean }) {
     </svg>
   )
 }
+
+/** Show/hide button for a password `TextField`'s `trailing` slot. */
+export function PasswordToggle({ show, onToggle }: { show: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-label={show ? 'Hide password' : 'Show password'}
+      className="flex h-8 w-8 items-center justify-center rounded-md text-muted transition hover:bg-surface-alt hover:text-fg"
+    >
+      <EyeIcon off={show} />
+    </button>
+  )
+}

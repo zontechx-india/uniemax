@@ -82,7 +82,7 @@ Auth talks to the live backend (`package/auth`) via `src/shared/auth/`:
 | File | Purpose |
 | ---- | ------- |
 | `http.ts`    | Axios client: `withCredentials`, echoes the surface's CSRF cookie in `X-CSRF-Token` on mutations (`um_admin_csrf` for `/api/v1/admin/**`, `csrf_token` otherwise — chosen from the request URL, so no boot-time initialisation has to be respected), normalizes the error envelope into `ApiError`. **Global 401 recovery:** a response interceptor answers any 401 (except the `/auth/web/*` cookie-exchange endpoints, and only when the surface's CSRF cookie exists — i.e. this browser holds a session) with one `refreshSession(surface)` and a replay of the request; a 401 that survives that reaches the caller. `refreshSession` is **single-flight** per surface: refresh tokens rotate, the backend treats a re-presented rotated token as theft (revokes every session, beyond a 30 s sibling-tab grace window), and an expired access cookie makes a whole page's worth of requests fail in the same instant — they must all share one refresh |
-| `authApi.ts` | Typed endpoints: `customerAuth` (register, login, google, requestOtp/verifyOtp, forgot/resetPassword, linkRequest/linkVerify, me, refresh, logout) + `adminAuth` (login, me, refresh, logout) + `resolveSession`. `refresh()` delegates to `http.ts`'s `refreshSession`; call it only where a *non-401* response means "expired cookie" (the draft-preview 404) or on a keep-alive timer — 401s refresh themselves |
+| `authApi.ts` | Typed endpoints: `customerAuth` (register, login, google, requestOtp/verifyOtp, forgot/resetPassword, linkRequest/linkVerify, requestPasswordCode/changePassword, me, refresh, logout) + `adminAuth` (login, me, refresh, logout) + `resolveSession`. `refresh()` delegates to `http.ts`'s `refreshSession`; call it only where a *non-401* response means "expired cookie" (the draft-preview 404) or on a keep-alive timer — 401s refresh themselves |
 | `useSession.ts` | Session hook: on mount probes `/me` (the http client refreshes + replays an expired cookie) → `loading / guest / authed`; exposes `signedIn(user)` / `signOut()` |
 | `VerifyPhoneForm.tsx` | The one way a phone number or email is added to an existing account: `VerifyPhoneForm` (number → SMS code) and `VerifyEmailForm` (email → emailed code), both over `linkRequest`/`linkVerify`, resolving with the updated `Customer`. Renders no `<form>` so it embeds inside host forms |
 
@@ -649,7 +649,13 @@ Signed-in account pages mount inside `RequireCustomer` → `AppLayout`
   flow for its **email** (`VerifyEmailForm`, code sent by email; a linked email
   is not a sign-in method until the account has a password). Once linked the row is read-only
   with a Verified chip (identifiers change only via verified linking, never
-  a plain edit); an `altPhone` row shows when set (contact-only).
+  a plain edit); an `altPhone` row shows when set (contact-only). A
+  **Password** row over `POST /auth/me/password`: **Set password** (no
+  password yet, email linked) emails a code via `/auth/me/password/code`, then
+  takes code + new password; **Change password** takes current + new, with a
+  **Forgot current password?** link that switches to the emailed-code form;
+  with no email it only points at the email row. After saving it re-reads `/me` so the row flips; the backend
+  signs out the customer's other sessions.
   `/orders` is the real **My Orders** page (`OrdersPage.tsx` over
   `GET /api/v1/orders`): one card per order — store link as the heading,
   date + order number under it, a plain-words status chip from
@@ -3017,7 +3023,7 @@ apps use ONE component kit (docs/DESIGN_GUIDELINES.md §7):
 | ------------ | ---- |
 | `Button.tsx` | primary / secondary / ghost / danger × sm 36 / md 44 / lg 48 (each height reads `--btn-h-sm/md/lg` first; only `admin/admin.css` sets them, to 32 / 36 / 36); `loading`; `buttonClass()` for links |
 | `field.ts` | `fieldClass({ dense, invalid, multiline })` — every input/select/textarea (48px/16px, dense 44px/14px), `FIELD_LABEL`, `fieldNoteClass(error)` |
-| `form.tsx` | `TextField` (label, hint, inline error), `Select`, `SegmentedTabs`; `ErrorNote`/`InfoNote`/`SuccessNote` are `Alert` |
+| `form.tsx` | `TextField` (label, hint, inline error), `Select`, `SegmentedTabs`, `PasswordToggle` (show/hide for a password field's `trailing`); `ErrorNote`/`InfoNote`/`SuccessNote` are `Alert` |
 | `Alert.tsx` | Inline message, tone info / success / warning / danger, icon + words (never colour alone), optional title and action |
 | `Badge.tsx` | THE status badge (13px, pill, optional dot) — seller `StatusPill` and admin `Chip` wrap it |
 | `Card.tsx` | THE card (flat surface, 1px border, 12px corners, no shadow) + `CardHeader` |
