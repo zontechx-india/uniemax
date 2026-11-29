@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import type { KeyboardEvent } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import { customerAuth } from './authApi'
 import type { Customer } from './authApi'
 import {
   ErrorNote,
   InfoNote,
+  MailIcon,
   PhoneIcon,
   PrimaryButton,
   ShieldIcon,
@@ -12,55 +13,113 @@ import {
 } from '../ui/form'
 
 /**
- * Add a verified mobile number to the signed-in account: enter a number, get
- * an SMS code, confirm it. Calls back with the updated `Customer`, whose
- * `phone` / `phoneVerifiedAt` are then set.
+ * Add a verified identifier (mobile number or email) to the signed-in
+ * account: enter it, get a code sent to it, confirm the code. Calls back with
+ * the updated `Customer`, whose `phone`/`phoneVerifiedAt` (or
+ * `email`/`emailVerifiedAt`) are then set.
  *
- * This is shared because a phone number is only ever allowed to enter the
- * platform ONE way. The backend refuses a number already linked to another
- * account (409) and stamps `phoneVerifiedAt` only after the code is
- * confirmed, so everywhere a verified number is needed — the profile page,
- * store onboarding — comes through here. A second "just type your number"
- * field elsewhere would quietly reintroduce unverified contact details, which
- * is the failure this exists to prevent.
+ * This is shared because an identifier is only ever allowed to enter the
+ * platform ONE way. The backend refuses one already linked to another
+ * account (409) and stamps the verified date only after the code is
+ * confirmed, so everywhere a verified number/email is needed — the profile
+ * page, store onboarding — comes through here. A second "just type your
+ * number" field elsewhere would quietly reintroduce unverified contact
+ * details, which is the failure this exists to prevent.
  *
  * It renders no `<form>` and no surrounding chrome deliberately: it is often
  * embedded inside a host form (a wizard step), and nested forms are invalid
  * HTML that browsers silently drop. Enter is handled on the inputs instead,
  * so it still behaves like a form to the person using it.
  */
-export function VerifyPhoneForm({
-  onVerified,
-  onCancel,
-  autoFocus = true,
-  submitLabel = 'Verify & link number',
-}: {
+type FormProps = {
   onVerified: (customer: Customer) => void
   /** Omit to render no cancel affordance (a step with nothing to go back to). */
   onCancel?: () => void
   autoFocus?: boolean
   submitLabel?: string
-}) {
-  const [step, setStep] = useState<'phone' | 'code'>('phone')
-  const [phone, setPhone] = useState('')
+}
+
+export function VerifyPhoneForm({
+  submitLabel = 'Verify & link number',
+  ...rest
+}: FormProps) {
+  return <VerifyIdentifierForm kind="phone" submitLabel={submitLabel} {...rest} />
+}
+
+export function VerifyEmailForm({
+  submitLabel = 'Verify & link email',
+  ...rest
+}: FormProps) {
+  return <VerifyIdentifierForm kind="email" submitLabel={submitLabel} {...rest} />
+}
+
+type Kind = 'phone' | 'email'
+
+const COPY: Record<
+  Kind,
+  {
+    label: string
+    placeholder: string
+    inputMode: 'tel' | 'email'
+    icon: ReactNode
+    help: string
+    change: string
+  }
+> = {
+  phone: {
+    label: 'Mobile number',
+    placeholder: '9876543210',
+    inputMode: 'tel',
+    icon: <PhoneIcon />,
+    help: "We'll text a code to this number to confirm it's yours. A number can be linked to only one UnieMax account.",
+    change: '← Change number',
+  },
+  email: {
+    label: 'Email address',
+    placeholder: 'you@example.com',
+    inputMode: 'email',
+    icon: <MailIcon />,
+    help: "We'll email a code to this address to confirm it's yours. An email can be linked to only one UnieMax account.",
+    change: '← Change email',
+  },
+}
+
+function VerifyIdentifierForm({
+  kind,
+  onVerified,
+  onCancel,
+  autoFocus = true,
+  submitLabel,
+}: FormProps & { kind: Kind; submitLabel: string }) {
+  const copy = COPY[kind]
+  const [step, setStep] = useState<'value' | 'code'>('value')
+  const [value, setValue] = useState('')
   const [code, setCode] = useState('')
   const [devCode, setDevCode] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  // Matches the backend's loose E.164 rule (optional +, 7–15 digits).
-  const cleaned = phone.replace(/[\s-]/g, '')
-  const phoneValid = /^\+?[0-9]{7,15}$/.test(cleaned)
+  // Phone: matches the backend's loose E.164 rule (optional +, 7–15 digits).
+  // Email: a light shape check — the backend does the real validation.
+  const cleaned =
+    kind === 'phone' ? value.replace(/[\s-]/g, '') : value.trim().toLowerCase()
+  const valueValid =
+    kind === 'phone'
+      ? /^\+?[0-9]{7,15}$/.test(cleaned)
+      : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)
   // Real SMS codes are 4 digits (Message Central default); the dev
-  // fallback/bypass sends 6 — so gate at the backend's minimum.
+  // fallback/bypass and email codes send 6 — so gate at the backend's minimum.
   const codeValid = code.length >= 4
 
+  const identifier = () =>
+    kind === 'phone' ? { phone: cleaned } : { email: cleaned }
+
   async function requestCode() {
-    if (busy || !phoneValid) return
+    if (busy || !valueValid) return
     setError('')
     setBusy(true)
     try {
-      const sent = await customerAuth.linkRequest({ phone: cleaned })
+      const sent = await customerAuth.linkRequest(identifier())
       setDevCode(sent.devCode)
       setCode('')
       setStep('code')
@@ -76,7 +135,7 @@ export function VerifyPhoneForm({
     setError('')
     setBusy(true)
     try {
-      onVerified(await customerAuth.linkVerify({ phone: cleaned, code }))
+      onVerified(await customerAuth.linkVerify({ ...identifier(), code }))
     } catch (err) {
       setError((err as Error).message)
       setBusy(false)
@@ -90,18 +149,19 @@ export function VerifyPhoneForm({
     action()
   }
 
-  if (step === 'phone') {
+  if (step === 'value') {
     return (
       <div className="max-w-sm space-y-3">
         <TextField
-          label="Mobile number"
-          inputMode="tel"
-          placeholder="9876543210"
-          icon={<PhoneIcon />}
-          value={phone}
+          label={copy.label}
+          type={kind === 'email' ? 'email' : 'text'}
+          inputMode={copy.inputMode}
+          placeholder={copy.placeholder}
+          icon={copy.icon}
+          value={value}
           onChange={(e) => {
             setError('')
-            setPhone(e.target.value)
+            setValue(e.target.value)
           }}
           onKeyDown={enterRuns(requestCode)}
           autoFocus={autoFocus}
@@ -111,7 +171,7 @@ export function VerifyPhoneForm({
           <PrimaryButton
             type="button"
             onClick={requestCode}
-            disabled={busy || !phoneValid}
+            disabled={busy || !valueValid}
           >
             {busy ? 'Sending…' : 'Send verification code'}
           </PrimaryButton>
@@ -128,10 +188,7 @@ export function VerifyPhoneForm({
             </button>
           )}
         </div>
-        <p className="text-xs text-muted">
-          We&apos;ll text a code to this number to confirm it&apos;s yours. A
-          number can be linked to only one UnieMax account.
-        </p>
+        <p className="text-xs text-muted">{copy.help}</p>
       </div>
     )
   }
@@ -169,10 +226,10 @@ export function VerifyPhoneForm({
           onClick={() => {
             setError('')
             setCode('')
-            setStep('phone')
+            setStep('value')
           }}
         >
-          ← Change number
+          {copy.change}
         </button>
         <button
           type="button"

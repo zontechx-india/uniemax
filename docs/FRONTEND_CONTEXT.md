@@ -84,7 +84,7 @@ Auth talks to the live backend (`package/auth`) via `src/shared/auth/`:
 | `http.ts`    | Axios client: `withCredentials`, echoes the surface's CSRF cookie in `X-CSRF-Token` on mutations (`um_admin_csrf` for `/api/v1/admin/**`, `csrf_token` otherwise — chosen from the request URL, so no boot-time initialisation has to be respected), normalizes the error envelope into `ApiError`. **Global 401 recovery:** a response interceptor answers any 401 (except the `/auth/web/*` cookie-exchange endpoints, and only when the surface's CSRF cookie exists — i.e. this browser holds a session) with one `refreshSession(surface)` and a replay of the request; a 401 that survives that reaches the caller. `refreshSession` is **single-flight** per surface: refresh tokens rotate, the backend treats a re-presented rotated token as theft (revokes every session, beyond a 30 s sibling-tab grace window), and an expired access cookie makes a whole page's worth of requests fail in the same instant — they must all share one refresh |
 | `authApi.ts` | Typed endpoints: `customerAuth` (register, login, google, requestOtp/verifyOtp, forgot/resetPassword, linkRequest/linkVerify, me, refresh, logout) + `adminAuth` (login, me, refresh, logout) + `resolveSession`. `refresh()` delegates to `http.ts`'s `refreshSession`; call it only where a *non-401* response means "expired cookie" (the draft-preview 404) or on a keep-alive timer — 401s refresh themselves |
 | `useSession.ts` | Session hook: on mount probes `/me` (the http client refreshes + replays an expired cookie) → `loading / guest / authed`; exposes `signedIn(user)` / `signOut()` |
-| `VerifyPhoneForm.tsx` | The one way a phone number enters the platform: number → SMS code → `linkRequest`/`linkVerify`, resolving with the updated `Customer`. Renders no `<form>` so it embeds inside host forms |
+| `VerifyPhoneForm.tsx` | The one way a phone number or email is added to an existing account: `VerifyPhoneForm` (number → SMS code) and `VerifyEmailForm` (email → emailed code), both over `linkRequest`/`linkVerify`, resolving with the updated `Customer`. Renders no `<form>` so it embeds inside host forms |
 
 Both frontends are **web** clients: tokens live in httpOnly cookies (never JS),
 and in dev the Vite proxy (`/api` → `localhost:4000` in `vite.config.ts`) keeps
@@ -645,7 +645,9 @@ Signed-in account pages mount inside `RequireCustomer` → `AppLayout`
   via `useMarketSession().signedIn()` so the whole authed tree updates, and
   the number then works as an OTP sign-in method on `/login`. A number
   already on another account is rejected by the backend with a 409 (one
-  number = one account), surfaced inline. Once linked the row is read-only
+  number = one account), surfaced inline. A phone-only account gets the same
+  flow for its **email** (`VerifyEmailForm`, code sent by email; a linked email
+  is not a sign-in method until the account has a password). Once linked the row is read-only
   with a Verified chip (identifiers change only via verified linking, never
   a plain edit); an `altPhone` row shows when set (contact-only).
   `/orders` is the real **My Orders** page (`OrdersPage.tsx` over

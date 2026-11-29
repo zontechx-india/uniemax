@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { usePrivatePageTitle } from '../../shared/seo'
 import type { Customer } from '../../shared/auth/authApi'
-import { VerifyPhoneForm } from '../../shared/auth/VerifyPhoneForm'
-import { SuccessNote, PhoneIcon } from '../../shared/ui/form'
+import { VerifyEmailForm, VerifyPhoneForm } from '../../shared/auth/VerifyPhoneForm'
+import { SuccessNote, MailIcon as FormMailIcon, PhoneIcon } from '../../shared/ui/form'
 import { useCustomerSession } from '../app/sessionContext'
 import { useMarketSession } from '../app/marketSession'
 import { Avatar } from '../layout/Avatar'
@@ -11,12 +11,13 @@ import { Button } from '../../shared/ui/Button'
 
 /**
  * My Profile (/profile) — the customer's own account details plus the
- * mobile-number linking flow (CONTEXT.md "Account Linking"): a number is
- * added HERE, verified by an SMS OTP, and then works as an OTP sign-in
- * method on the login page. A number can belong to exactly one account —
- * the backend answers 409 when it's already linked elsewhere — so once
- * linked the section becomes read-only (identifiers only change via the
- * verified linking flow, never a plain edit).
+ * identifier linking flow (CONTEXT.md "Account Linking"): a missing mobile
+ * number or email is added HERE, verified by a one-time code sent to it.
+ * A linked number works as an OTP sign-in method on the login page. Each
+ * identifier can belong to exactly one account — the backend answers 409
+ * when it's already linked elsewhere — so once linked the row becomes
+ * read-only (identifiers only change via the verified linking flow, never a
+ * plain edit).
  */
 export function ProfilePage() {
   usePrivatePageTitle('My Profile')
@@ -25,7 +26,7 @@ export function ProfilePage() {
   // Linking changes the customer record; push the fresh copy into the
   // session state so the whole authed tree (menu, this page) updates.
   const { signedIn } = useMarketSession()
-  const [linked, setLinked] = useState(false)
+  const [linked, setLinked] = useState<'phone' | 'email' | null>(null)
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -64,24 +65,36 @@ export function ProfilePage() {
         {linked && (
           <div className="mt-3">
             <SuccessNote>
-              Mobile number linked — you can now sign in with it using an OTP.
+              {linked === 'phone'
+                ? 'Mobile number linked — you can now sign in with it using an OTP.'
+                : 'Email linked and verified.'}
             </SuccessNote>
           </div>
         )}
 
         <div className="mt-4 divide-y divide-line">
           {/* Email */}
-          <IdentifierRow
-            icon={<MailIcon className="h-4 w-4" />}
-            label="Email"
-            value={customer.email}
-            verified={Boolean(customer.emailVerifiedAt)}
-            hint={
-              customer.email
-                ? 'Used to sign in with your password.'
-                : 'No email on this account.'
-            }
-          />
+          {customer.email ? (
+            <IdentifierRow
+              icon={<MailIcon className="h-4 w-4" />}
+              label="Email"
+              value={customer.email}
+              verified={Boolean(customer.emailVerifiedAt)}
+              hint={
+                customer.hasPassword
+                  ? 'Used to sign in with your password.'
+                  : 'Linked to your account. You sign in with your mobile number.'
+              }
+            />
+          ) : (
+            <LinkSection
+              kind="email"
+              onLinked={(updated) => {
+                setLinked('email')
+                signedIn(updated)
+              }}
+            />
+          )}
 
           {/* Mobile number */}
           {customer.phone ? (
@@ -93,9 +106,10 @@ export function ProfilePage() {
               hint="You can sign in with this number using a one-time code."
             />
           ) : (
-            <LinkPhoneSection
+            <LinkSection
+              kind="phone"
               onLinked={(updated) => {
-                setLinked(true)
+                setLinked('phone')
                 signedIn(updated)
               }}
             />
@@ -165,50 +179,70 @@ function VerifiedChip() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Link a mobile number (SMS OTP)                                      */
+/* Link a missing mobile number or email (one-time code)               */
 /* ------------------------------------------------------------------ */
 
+const LINK_COPY = {
+  phone: {
+    label: 'Mobile number',
+    empty: 'No mobile number linked yet.',
+    help: 'Link your number to also sign in with an SMS one-time code. A number can be linked to only one UnieMax account.',
+    button: 'Link mobile number',
+  },
+  email: {
+    label: 'Email',
+    empty: 'No email linked yet.',
+    help: 'Add your email to this account. We email a code to confirm it is yours. An email can be linked to only one UnieMax account.',
+    button: 'Link email',
+  },
+} as const
+
 /**
- * The row chrome around the shared `VerifyPhoneForm`, which owns the actual
- * two-step link flow. Collapsed to a prompt until the seller opts in, so an
- * account that already has a number never shows a form at all.
+ * The row chrome around the shared `VerifyPhoneForm` / `VerifyEmailForm`,
+ * which own the actual two-step link flow. Collapsed to a prompt until the
+ * customer opts in, so an account that already has the identifier never
+ * shows a form at all.
  */
-function LinkPhoneSection({ onLinked }: { onLinked: (customer: Customer) => void }) {
+function LinkSection({
+  kind,
+  onLinked,
+}: {
+  kind: 'phone' | 'email'
+  onLinked: (customer: Customer) => void
+}) {
   const [step, setStep] = useState<'idle' | 'form'>('idle')
+  const copy = LINK_COPY[kind]
+  const Form = kind === 'phone' ? VerifyPhoneForm : VerifyEmailForm
 
   return (
     <div className="flex items-start gap-3 py-4 first:pt-0 last:pb-0">
       <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-surface-alt text-muted">
-        <PhoneCallIcon className="h-4 w-4" />
+        {kind === 'phone' ? (
+          <PhoneCallIcon className="h-4 w-4" />
+        ) : (
+          <MailIcon className="h-4 w-4" />
+        )}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-xs font-medium text-muted">Mobile number</p>
+        <p className="text-xs font-medium text-muted">{copy.label}</p>
 
         {step === 'idle' && (
           <>
-            <p className="mt-0.5 text-sm text-muted">
-              No mobile number linked yet.
-            </p>
-            <p className="mt-1 text-xs text-muted">
-              Link your number to also sign in with an SMS one-time code. A
-              number can be linked to only one UnieMax account.
-            </p>
+            <p className="mt-0.5 text-sm text-muted">{copy.empty}</p>
+            <p className="mt-1 text-xs text-muted">{copy.help}</p>
             <Button variant="secondary" size="sm"
               onClick={() => setStep('form')}
               className="mt-3"
             >
-              <PhoneIcon />
-              Link mobile number
+              {kind === 'phone' ? <PhoneIcon /> : <FormMailIcon />}
+              {copy.button}
             </Button>
           </>
         )}
 
         {step === 'form' && (
           <div className="mt-2">
-            <VerifyPhoneForm
-              onVerified={onLinked}
-              onCancel={() => setStep('idle')}
-            />
+            <Form onVerified={onLinked} onCancel={() => setStep('idle')} />
           </div>
         )}
       </div>
