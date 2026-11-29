@@ -36,8 +36,6 @@ const KEY = 'um.install'
 interface InstallMemory {
   /** Set once the app was installed (appinstalled, or opened standalone). */
   installed?: boolean
-  /** Separate browser sessions in which a seller opened their dashboard. */
-  visits?: number
   /** When "Not now" was last tapped (ms), and how many times in total. */
   dismissedAt?: number
   dismissCount?: number
@@ -157,29 +155,29 @@ const SNOOZE_DAYS = 30
 const MAX_DISMISSALS = 3
 const SESSION_KEY = 'um.install.visit'
 
+/** How long a seller is on the dashboard before the automatic popup. */
+export const AUTO_PROMPT_DELAY_MS = 30_000
+
 /**
- * Counts this browser session as one dashboard visit (once per session) and
- * says whether the automatic popup may show: from the SECOND visit, not within
- * 30 days of "Not now", and never again after 3 "Not now"s. The menu row
- * ignores these rules — it is always there for a seller who changes their mind.
+ * Whether the automatic popup may show: from the first visit (after
+ * `AUTO_PROMPT_DELAY_MS` on the dashboard — the caller waits), at most once per
+ * browser session, not within 30 days of a close, and never again after 3
+ * closes. The menu row ignores these rules — it is always there for a seller
+ * who changes their mind.
+ *
+ * (It used to wait for a SECOND visit. On Android, Chrome itself only offers
+ * the install after ~30 s and a tap, so the two waits together meant sellers
+ * never saw it — Nov 2026.)
  */
 export function shouldAutoPrompt(): boolean {
-  let firstTimeThisSession = false
   try {
-    const session = sessionStorage.getItem(SESSION_KEY)
     // Already shown in this session: once is enough.
-    if (session === 'shown') return false
-    firstTimeThisSession = !session
-    sessionStorage.setItem(SESSION_KEY, '1')
+    if (sessionStorage.getItem(SESSION_KEY) === 'shown') return false
   } catch {
-    // No session storage: count nothing, show nothing.
+    // No session storage: we couldn't keep it to once a session — show nothing.
     return false
   }
   const memory = readMemory()
-  const visits = (memory.visits ?? 0) + (firstTimeThisSession ? 1 : 0)
-  if (firstTimeThisSession) writeMemory({ visits })
-
-  if (visits < 2) return false
   if ((memory.dismissCount ?? 0) >= MAX_DISMISSALS) return false
   if (memory.dismissedAt && Date.now() - memory.dismissedAt < SNOOZE_DAYS * DAY) return false
   return true

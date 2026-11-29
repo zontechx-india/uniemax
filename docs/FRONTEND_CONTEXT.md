@@ -3381,9 +3381,11 @@ desktop, already installed** — nothing. `appinstalled` or a standalone launch
 marks the device installed (`um.install` in localStorage).
 `storefront/features/install/InstallAppSheet.tsx` is the sheet (shared
 `Dialog`, ink **Install**). `SellerInstallPrompt`, mounted by
-`StoreManageLayout` in owner mode only (never the admin view), opens it 4 s
-after arrival when `shouldAutoPrompt()` allows: from the **second** dashboard
-session, at most once per session, any close snoozes it **30 days**, and after
+`StoreManageLayout` in owner mode only (never the admin view), opens it once
+the seller has been on the dashboard **~30 s** (counted from arrival; on
+Android Chrome's own offer needs ~30 s and a tap, so the sheet follows it
+within ~2 s) when `shouldAutoPrompt()` allows: from the **first** visit, at
+most once per browser session, any close snoozes it **30 days**, and after
 **3** closes it never auto-shows again (`test/installPrompt.test.ts`). The
 **More** sheet (`StoreMobileNav`) always has an **Install the app** row while
 the phone can install, so a seller who closed the popup can still install.

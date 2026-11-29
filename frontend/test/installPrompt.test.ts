@@ -1,5 +1,6 @@
 // When the automatic "Install UnieMax" popup may show. Pure logic over a fake
 // localStorage / sessionStorage: `npm run test:unit`.
+// (The ~30 s wait on the dashboard is the component's timer, not tested here.)
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -35,27 +36,20 @@ beforeEach(() => {
   g.sessionStorage.clear()
 })
 
-test('first visit never shows; second visit does', () => {
-  assert.equal(shouldAutoPrompt(), false)
-  // More pages in the SAME session are still the first visit.
-  assert.equal(shouldAutoPrompt(), false)
-  newSession()
+test('the first visit may show it', () => {
   assert.equal(shouldAutoPrompt(), true)
 })
 
-test('once shown, not again in the same session', () => {
-  newSession()
-  shouldAutoPrompt()
-  newSession()
-  assert.equal(shouldAutoPrompt(), true)
+test('once shown, not again in the same session — but again next session', () => {
   markAutoPromptShown()
   assert.equal(shouldAutoPrompt(), false)
+  newSession()
+  assert.equal(shouldAutoPrompt(), true)
 })
 
-test('"Not now" snoozes 30 days', (t) => {
-  shouldAutoPrompt()
-  newSession()
+test('a close snoozes it 30 days', (t) => {
   snoozeInstall()
+  newSession()
   assert.equal(shouldAutoPrompt(), false)
 
   const realNow = Date.now
@@ -63,19 +57,12 @@ test('"Not now" snoozes 30 days', (t) => {
     Date.now = realNow
   })
   Date.now = () => realNow() + 29 * 86_400_000
-  newSession()
   assert.equal(shouldAutoPrompt(), false)
   Date.now = () => realNow() + 31 * 86_400_000
-  newSession()
   assert.equal(shouldAutoPrompt(), true)
 })
 
-test('three "Not now"s stop it for good', () => {
-  shouldAutoPrompt()
-  newSession()
-  g.localStorage.setItem(
-    'um.install',
-    JSON.stringify({ visits: 5, dismissCount: 3, dismissedAt: 0 }),
-  )
+test('three closes stop it for good', () => {
+  g.localStorage.setItem('um.install', JSON.stringify({ dismissCount: 3, dismissedAt: 0 }))
   assert.equal(shouldAutoPrompt(), false)
 })

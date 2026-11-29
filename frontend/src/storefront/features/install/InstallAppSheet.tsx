@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Dialog } from '../../../shared/ui/Dialog'
 import { Button } from '../../../shared/ui/Button'
 import {
+  AUTO_PROMPT_DELAY_MS,
   markAutoPromptShown,
   promptInstall,
   shouldAutoPrompt,
@@ -134,24 +135,29 @@ function appIconSrc() {
 }
 
 /**
- * The automatic popup on the seller's dashboard. Appears a few seconds in, on
- * the seller's second visit or later, at most once per session; "Not now"
- * snoozes it 30 days and three of those stop it for good (`installPrompt.ts`).
+ * The automatic popup on the seller's dashboard. Appears once the seller has
+ * been on the dashboard ~30 s, at most once per session; any close snoozes it
+ * 30 days and three closes stop it for good (`installPrompt.ts`).
+ *
+ * The 30 s count from ARRIVAL, not from when the phone became able to install:
+ * Chrome on Android offers the install only after ~30 s and a tap itself, so
+ * when its offer lands the popup follows within a couple of seconds.
  */
 export function SellerInstallPrompt() {
   const platform = useInstallPlatform()
   const [open, setOpen] = useState(false)
+  const [arrivedAt] = useState(() => Date.now())
 
   useEffect(() => {
     if (!platform) return
     if (!shouldAutoPrompt()) return
-    // A moment after arrival, so it never covers the page as it loads.
+    const wait = Math.max(2000, AUTO_PROMPT_DELAY_MS - (Date.now() - arrivedAt))
     const timer = window.setTimeout(() => {
       markAutoPromptShown()
       setOpen(true)
-    }, 4000)
+    }, wait)
     return () => window.clearTimeout(timer)
-  }, [platform])
+  }, [platform, arrivedAt])
 
   // Any way out of the automatic popup (Not now, ✕, swipe, Got it) snoozes
   // it. After a real install the app never shows it again anyway.
