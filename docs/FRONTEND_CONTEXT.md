@@ -243,6 +243,12 @@ for guests and signed-in customers alike and adapts per session state.
   Header/Footer rows; the welcome bar (`intro`) can move but not switch off.
   Popular categories (`popularCategories`) starts **off** (`DEFAULT_OFF_SECTIONS`)
   until it gets a new design; "Restore default" puts it back to off.
+  Under **Category rows** the admin page shows `CategoryRowsPicker`:
+  **Automatic** (says which rows show now, from `GET /public/home-rows`) or
+  **Choose categories** — starts from the rows showing now; an ordered list
+  ("Fashion › Women · 118 products", up/down, Remove) plus an "Add a row"
+  select of every `GET /public/browse` category, up to 12. Removing the last
+  pick goes back to Automatic.
   A section listed in `MARKET_HOME_SECTION_DESIGNS` also has a **design**:
   when it is on, the admin row shows a "Design" radio-pill picker under it
   (`DesignPicker`) that saves on pick; `sectionDesign()` resolves the saved
@@ -391,8 +397,8 @@ for guests and signed-in customers alike and adapts per session state.
   drawing five muted stars and "No reviews yet" on *every* card, which does not
   hold space for a future feature so much as tell a visitor that nothing on the
   platform has ever been rated. Then
-  **Shop by category** (`ShopByCategorySection`, base tone, straight under
-  Top Stores and above Fresh Finds. It stays on the canvas although Top Stores
+  **Shop by category** (`ShopByCategorySection`, base tone, by default
+  straight under Top Stores and above the category rows. It stays on the canvas although Top Stores
   is too, because its relief shadows are tuned to `--bg` — on white the
   highlight half vanishes — so the bands after it swap tone instead) — the
   top-level global categories (`parentSlug === null` from `GET /public/browse`)
@@ -418,21 +424,27 @@ for guests and signed-in customers alike and adapts per session state.
   counts; under 2 categories → hidden. On a phone the row scrolls sideways and
   bleeds off the right edge (snap, hidden scrollbar), the cut last item the cue
   for more; from `lg` it stops scrolling — circles one grid row of 11, tiles
-  one row of 9 (8 + View all), chips wrap. Then **Fresh Finds** (`GET /public/products`, newest 12 platform-wide) — a
-  **grid that shows only whole rows** (`wholeRowsClass`): 2 columns × 3
-  rows on a phone, then 3 / 4 / 5 / 6 columns × 2 rows from `sm` / `md` /
-  `lg` / `xl`, so it never ends in holes; a phone also gets a full-width
-  "View all new products" button under it. Then
-  **More to explore** (`MoreToExploreSection`, base tone) — one rail per top-level category with 6+ products (up to 3),
-  each its newest 12 from `GET /public/browse/{slug}` with its own heading,
-  arrows and "View all" → `/c/{slug}`. The two category bands share one browse fetch with the
-  Popular row (`discoveryApi.browsableCategoriesShared`) and hide silently
-  on failure. **Recently Viewed** (alt tone; local, hidden
+  one row of 9 (8 + View all), chips wrap. Shop by category shares one browse
+  fetch with the Popular row (`discoveryApi.browsableCategoriesShared`) and
+  hides silently on failure. Then the **category rows**
+  (`CategoryRowsSection`, key `moreToExplore`, alt tone, no band heading) —
+  the page's main product feed, one request (`GET /public/home-rows`): one
+  rail per category, each with its own `<h2>` (the parent category's name in
+  small muted text above a child's, "Fashion" over "Women"), arrows from `lg`
+  and "View all" → `/c/{slug}`. The server picks the categories (the admin's
+  picks, else the most specific ones with 6+ products, six of them) and lets
+  shops take turns inside each row; two skeleton rails while loading, the
+  section error card on failure, hidden when there are no rows. Then
+  **Fresh Finds** (`GET /public/products?mix=shops`, 12) — **one rail**
+  (`ProductRail`, the same as a category row) with arrows and "View all →"
+  `/new`. Every homepage rail card (`RAIL_CARD`) is a flex item and the card
+  body a flex column with the price pinned to the bottom (`mt-auto`), so
+  photos, names and prices line up across a row. **Recently Viewed** (alt tone; local, hidden
   when empty) is a **rail** — percentage-width cards in a snapping scroller
   with arrows from `lg` that grey out at each end. `useRail` measures the rail when it mounts and on resize (a callback
   ref + `ResizeObserver`), not only on scroll — otherwise both arrows start
   greyed out and a desktop user can never move it. Top Stores carries a
-  **"View all →"** link to `/shops` and Fresh Finds one to `/new`
+  **"View all →"** link to `/shops`
   (`ViewAllLink`); **My Stores** (base tone; owners only, compact auto-fill row — logo, body-face
   name, Published/Draft chip — deliberately slim so consumer sections keep the
   prime real estate); and a **Become a Seller** "aurora" panel (`seller-aurora`:
@@ -494,7 +506,7 @@ for guests and signed-in customers alike and adapts per session state.
   sign-in dialog and saves after. `SaveButton` is the round heart — always a
   **sibling** of the card link, never inside it — on `MarketProductCard`
   (`/new`, `/c/`, `/search`, `/saved`), the homepage product card (Fresh
-  Finds, More to explore), the store `ProductCard` (store palette, store
+  Finds, category rows), the store `ProductCard` (store palette, store
   sign-in look via `storeAuthRequest`) and beside Share on the product page.
   **`/saved`** (`SavedPage`, account subtree, `noindex`) lists them newest
   first; an un-hearted product stays until the page is left, so a mis-tap is
@@ -532,8 +544,9 @@ for guests and signed-in customers alike and adapts per session state.
 - **Top Stores** rail (`TopStoresSection`) — `GET /api/v1/public/stores` (the
   server's ranking; the page never re-sorts,
   `pageSize=12`, cards use its `productCount` + `previewImages`); empty
-  state invites the visitor to be the first seller. **Fresh Finds** —
-  `GET /api/v1/public/products`. **Category chips** —
+  state invites the visitor to be the first seller. **Category rows** —
+  `GET /api/v1/public/home-rows`. **Fresh Finds** —
+  `GET /api/v1/public/products?mix=shops`. **Category chips** —
   `GET /api/v1/public/categories`. **Platform counters** —
   `GET /api/v1/public/stats` — rendered in the Become a Seller panel as
   Stores · Products · Users in short form (orders are served but not shown;
@@ -3720,7 +3733,7 @@ frontend/
     │   │   │   ├── TicketThread.tsx  # Conversation + reply + close
     │   │   │   └── ticketMeta.tsx    # Status chip + thread timestamp format
     │   │   ├── discovery/        # Marketplace homepage data layer
-    │   │   │   ├── discoveryApi.ts # /public/stores · /public/products · /public/search · /public/categories · /public/stats
+    │   │   │   ├── discoveryApi.ts # /public/stores · /public/products · /public/home-rows · /public/search · /public/categories · /public/stats
     │   │   │   └── recentActivity.ts # localStorage recent searches + recently viewed stores
     │   │   ├── cart/
     │   │   │   ├── cart.ts       # Client-side cart: localStorage store + hooks + sync()
@@ -3786,7 +3799,8 @@ frontend/
     │       ├── LoginRoute.tsx    # /login route: ?next= handling + already-authed redirect
     │       ├── HomePage.tsx      # Marketplace homepage: banner, identity bar
     │       │                     #   (h1 + trust + chips), Top Stores (count-capped,
-    │       │                     #   whole-row grid), Fresh Finds (whole-row grid), Recently Viewed (rail),
+    │       │                     #   whole-row grid), Shop by category, category rows (rails),
+    │       │                     #   Fresh Finds (one rail), Recently Viewed (rail),
     │       │                     #   My Stores, seller CTA
     │       ├── SellPage.tsx      # /sell — seller landing page (where seller ads point)
     │       ├── InfoComingSoonPage.tsx # /about /contact /refund-policy /shipping-policy (real) · /privacy /terms (holding page + support contact)

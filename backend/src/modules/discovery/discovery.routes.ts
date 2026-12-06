@@ -9,6 +9,8 @@ export const publicDiscoveryRoutes: FastifyPluginAsync = async (app) => {
   app.get("/search", controller.search);
   app.get("/search/products", controller.searchProducts);
   app.get("/products", controller.newProducts);
+  // Homepage category rows — one product row per category, shops take turns.
+  app.get("/home-rows", controller.homeRows);
   app.get("/categories", controller.popularCategories);
   app.get("/stats", controller.stats);
   // Global category landing pages (`/c/{slug}`) — the taxonomy-wide browse

@@ -11,6 +11,7 @@ import {
   saleCompareAt,
 } from "../stores/publicStore.service.js";
 import type { BrowseQuery } from "./discovery.schema.js";
+import { takeTurns, TURNS_POOL } from "./takeTurns.js";
 
 /**
  * **Global category browsing** — `/c/{slug}`, the one surface on the platform
@@ -171,6 +172,31 @@ export async function browseCategory(
     total,
     storeCount: stores.length,
   };
+}
+
+/**
+ * A homepage category row: up to `limit` products from the node's whole
+ * branch, newest first but with **shops taking turns** (`takeTurns`), so one
+ * shop's upload burst cannot fill the row. `null` for an unknown or
+ * disabled slug (an admin may have picked a category that was later turned
+ * off) — the caller skips that row.
+ */
+export async function categoryRowProducts(
+  slug: string,
+  limit: number,
+): Promise<ReturnType<typeof shape>[] | null> {
+  const branch = await getCategoryBranch(slug);
+  if (!branch) return null;
+  const rows = await prisma.storeProduct.findMany({
+    where: {
+      ...DISCOVERABLE_PRODUCT,
+      globalCategoryId: { in: branch.descendantIds },
+    },
+    select: browseProductSelect,
+    orderBy: ORDER_BY.newest,
+    take: TURNS_POOL,
+  });
+  return takeTurns(rows.map(shape), limit);
 }
 
 /**

@@ -2,6 +2,7 @@ import { call, callEnvelope, callList, http } from '../../shared/auth/http'
 import type { ListMeta } from '../../shared/auth/http'
 import type { Admin } from '../../shared/auth/authApi'
 import type { MarketHomeSection } from '../../storefront/features/discovery/marketHomeSections'
+import type { BrowsableCategory } from '../../storefront/features/discovery/discoveryApi'
 
 /**
  * Typed client for `/api/v1/admin/**` — the ONE place the console knows the
@@ -1782,6 +1783,14 @@ export const adminApi = {
     return call<MarketHomeSection[]>(
       http.put(`${BASE}/home-sections`, { sections }),
     )
+  },
+  // The category picker for category rows reads the same public lists the
+  // homepage does: every category with products, and the rows shown now.
+  browsableCategories() {
+    return call<BrowsableCategory[]>(http.get('/api/v1/public/browse'))
+  },
+  homeRowNames() {
+    return call<{ name: string; slug: string }[]>(http.get('/api/v1/public/home-rows'))
   },
 
   // Marketplace banners — every mutation answers with the FULL list, so the

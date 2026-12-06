@@ -10,6 +10,7 @@ import {
 } from "./discovery.schema.js";
 import * as browse from "./browse.service.js";
 import * as service from "./discovery.service.js";
+import { listHomeRows } from "./homeRows.service.js";
 
 /** Grouped platform search: `{ stores, categories, products }`. */
 export async function search(request: FastifyRequest) {
@@ -29,6 +30,15 @@ export async function newProducts(request: FastifyRequest) {
   const query = newProductsQuerySchema.parse(request.query);
   const { total, products } = await service.listNewProducts(query);
   return list(products, buildListMeta(total, query.page, query.pageSize));
+}
+
+/**
+ * `GET /public/home-rows` — the homepage's category rows: the admin's picked
+ * categories, else the automatic ones, each with up to 12 products and shops
+ * taking turns. Rows with nothing in them are left out.
+ */
+export async function homeRows() {
+  return ok(await listHomeRows());
 }
 
 /** Most common category names across published stores (homepage chips). */

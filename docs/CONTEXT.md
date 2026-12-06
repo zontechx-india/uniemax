@@ -733,6 +733,15 @@ follow from that, and they decide most of what is on the page:
   rating**: with no review system, every card said "No reviews yet", which
   reads as a verdict on the platform rather than as a space reserved for a
   future one.
+- **Category rows** — the main product feed: one row per category, so a
+  shopper sees a row of women's clothes, a row of books, and so on, instead
+  of one mixed list. Automatic by default (the most specific categories with
+  6+ products — "Women" and "Men", never one mixed "Fashion"; never "Other");
+  the platform team can pick and order the rows instead (Homepage sections).
+  Inside a row **shops take turns**, so a seller who uploads forty products
+  at once does not push every other seller in that category off the
+  homepage. **Fresh finds** (the newest products) is one row below them, also
+  with shops taking turns.
 - **Recently Viewed** — stores the visitor opened before (local snapshots,
   published stores only), hidden when empty.
 - **My Stores** — shown only to owners: status chip + Manage shortcut +

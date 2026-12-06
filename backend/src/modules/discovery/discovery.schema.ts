@@ -34,9 +34,15 @@ export type SearchProductsQuery = z.infer<typeof searchProductsQuerySchema>;
  * Platform-wide product rail (`GET /public/products`) — newest visible
  * products across all published stores (the homepage "Fresh Finds" row).
  * Recency-only by design: no popularity/analytics sort exists yet, so the
- * only order is newest-first and the schema stays pagination-only.
+ * only order is newest-first.
+ *
+ * `mix=shops` (the homepage row) lets shops take turns instead of pure
+ * newest-first, so one shop's upload burst cannot fill the row. It applies
+ * to page 1 only; the `/new` page leaves it off and stays strictly newest.
  */
-export const newProductsQuerySchema = paginationQuery;
+export const newProductsQuerySchema = paginationQuery.extend({
+  mix: z.enum(["shops"]).optional(),
+});
 
 export type NewProductsQuery = z.infer<typeof newProductsQuerySchema>;
 

@@ -83,9 +83,11 @@ export function wholeRowsClass(
 /**
  * The scroller itself. Bleeds to the screen edge on phones (so the last card
  * is visibly cut off) and tucks back into the content column from `sm`.
+ * `scroll-px-4` makes snapping respect that padding — without it the first
+ * card snapped flush against the screen edge, out of line with the heading.
  */
 export const RAIL_SCROLLER =
-  'flex gap-4 pb-1 sm:gap-5 -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0 snap-x snap-proximity [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
+  'flex gap-4 pb-1 sm:gap-5 -mx-4 overflow-x-auto px-4 scroll-px-4 sm:mx-0 sm:px-0 sm:scroll-px-0 snap-x snap-proximity [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
 
 /**
  * Loading placeholders shaped like the real card: `media="banner"` mirrors the

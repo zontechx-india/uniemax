@@ -1168,15 +1168,21 @@ White-label design — one codebase, any business:
 - **PlatformSetting** — platform-wide settings the admin console edits, one
   JSON `value` per `key` (no row = platform default). Keys in use:
   `marketHomeSections` — the marketplace homepage's ordered
-  `{ key, enabled, design? }[]`, module `modules/marketHome/` (admin
+  `{ key, enabled, design?, categories? }[]` plus `v` (2), module `modules/marketHome/` (admin
   `/admin/home-sections`, public `/public/home-sections`). Normalised on read
   by `resolveMarketHome` (unknown keys dropped, new keys inserted at their
   default position — on, except `DEFAULT_OFF_SECTIONS` (`popularCategories`)
   — `intro` forced on, and a section in `SECTION_DESIGNS`
   (`topStores`: list · cards · grid · story; `shopByCategory`: tiles ·
   circles · chips) always given a valid `design`,
-  the first by default; other sections carry none). Keys and designs mirror
-  the frontend's `features/discovery/marketHomeSections.ts`.
+  the first by default; other sections carry none). `moreToExplore` (the
+  **category rows**) alone carries `categories` (picked category slugs,
+  `[]` = automatic). A stored list without `v: 2` is upgraded on read only
+  (`upgradeStoredSections`: category rows moved under `shopByCategory`).
+  The rows themselves come from `modules/discovery/homeRows.service.ts`
+  (which categories: pure rule in `homeRows.rules.ts`; "shops take turns"
+  in `takeTurns.ts`, also used by `/public/products?mix=shops`). Keys and
+  designs mirror the frontend's `features/discovery/marketHomeSections.ts`.
 - **Category** — self-relation (`parentId`) → arbitrary trees (Sports > Cricket Bat),
   `displayOrder`, `isActive`. Add categories without code changes.
   Its picture is `imageKey` (admin upload, `media` bucket) or the legacy

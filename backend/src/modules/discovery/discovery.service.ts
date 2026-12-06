@@ -13,6 +13,7 @@ import type {
   SearchProductsQuery,
   SearchQuery,
 } from "./discovery.schema.js";
+import { takeTurns, TURNS_POOL } from "./takeTurns.js";
 
 /**
  * Platform-wide discovery: global search + trust stats for the marketplace
@@ -197,19 +198,21 @@ export async function searchProducts({ q, page, pageSize, sort }: SearchProducts
  * like the New Stores rail (no analytics involved), and the exact same
  * visibility + hide-from-search rules as global search.
  */
-export async function listNewProducts({ page, pageSize }: NewProductsQuery) {
+export async function listNewProducts({ page, pageSize, mix }: NewProductsQuery) {
+  const turns = mix === "shops" && page === 1;
   const [total, products] = await Promise.all([
     prisma.storeProduct.count({ where: discoverableProduct }),
     prisma.storeProduct.findMany({
       where: discoverableProduct,
       select: marketProductSelect,
       orderBy: { createdAt: "desc" },
-      skip: (page - 1) * pageSize,
-      take: pageSize,
+      skip: turns ? 0 : (page - 1) * pageSize,
+      take: turns ? Math.max(TURNS_POOL, pageSize) : pageSize,
     }),
   ]);
 
-  return { total, products: products.map(shapeMarketProduct) };
+  const shaped = products.map(shapeMarketProduct);
+  return { total, products: turns ? takeTurns(shaped, pageSize) : shaped };
 }
 
 // ---------------------------------------------------------------------------

@@ -51,6 +51,7 @@ import type {
   MarketProduct,
   MarketStore,
   BrowsableCategory,
+  HomeRow,
   SearchResults,
 } from '../features/discovery/discoveryApi'
 import {
@@ -59,11 +60,9 @@ import {
   useRecentStores,
 } from '../features/discovery/recentActivity'
 import {
-  CARD_GRID,
   CardSkeletons,
   RAIL_SCROLLER,
   StoreLogoTile,
-  wholeRowsClass,
 } from '../features/discovery/MarketCards'
 import { storesApi, formatPrice } from '../features/stores/storesApi'
 import type { Store } from '../features/stores/storesApi'
@@ -186,7 +185,7 @@ export function HomePage() {
       <ShopByCategorySection design={sectionDesign(section) as ShopByCategoryDesign} />
     ),
     freshFinds: () => <FreshFindsSection {...newProducts} />,
-    moreToExplore: () => <MoreToExploreSection />,
+    moreToExplore: () => <CategoryRowsSection />,
     recentlyViewed: () => <RecentlyViewedSection />,
     myStores: () =>
       authed && myStores && myStores.length > 0 ? (
@@ -1221,22 +1220,15 @@ function PopularCategoriesBar() {
 }
 
 // ---------------------------------------------------------------------------
-// Fresh Finds — newest products platform-wide (recency-based, like New
-// Stores). Hidden entirely while the platform has no products to show.
-//
-// A GRID that shows only WHOLE rows. A one-line rail showed five products on
-// a desktop and two on a phone; this shows two rows on a wide screen (10–12)
-// and a 2-column, three-row block on a phone (6) — the usual shopping-app
-// home feed — with "View all" for the rest. The rail existed to avoid a grid
-// ending in holes (eleven products, five columns); trimming each breakpoint
-// to whole rows (`wholeRowsClass`) solves that without the rail.
+// Fresh Finds — newest products platform-wide, ONE rail. It used to be the
+// page's main product grid, which showed whatever was uploaded last: printer
+// gears beside a face wash beside a jersey, and three cards from the one shop
+// that uploaded most recently. The category rows above it are the main feed
+// now; this stays as one row, with shops taking turns (`mix=shops`).
+// Hidden entirely while the platform has no products to show.
 // ---------------------------------------------------------------------------
 
-/** Enough for two full rows at the widest (six-column) breakpoint. */
 const FRESH_FINDS_COUNT = 12
-
-/** Rows per breakpoint (phone first): a phone row is only two cards wide. */
-const FRESH_FINDS_ROWS = [3, 2, 2, 2, 2] as const
 
 function FreshFindsSection({
   products,
@@ -1247,6 +1239,7 @@ function FreshFindsSection({
   failed: boolean
   retry: () => void
 }) {
+  const { scroller, sync, arrows } = useRail()
   // Nothing to merchandise yet — the Top Stores empty state already carries
   // the "be the first seller" message, so this section simply steps aside.
   if (products !== null && products.length === 0) return null
@@ -1254,56 +1247,59 @@ function FreshFindsSection({
   return (
     <Section
       title="Fresh finds"
-      subtitle="The latest products added across all stores"
+      subtitle="The latest products from every shop"
       tone="alt"
       action={
         products !== null && products.length > 0 ? (
-          <ViewAllLink to="/new" name="View all new products" />
+          <span className="flex shrink-0 items-center gap-3">
+            {arrows}
+            <ViewAllLink to="/new" name="View all new products" />
+          </span>
         ) : undefined
       }
     >
       {failed ? (
         <SectionError onRetry={retry} />
       ) : products === null ? (
-        <CardSkeletons count={6} media="square" />
+        <CardSkeletons count={5} media="square" layout="rail" />
       ) : (
-        <>
-          <ul className={CARD_GRID}>
-            {products.map((product, index) => (
-              <li
-                key={product.id}
-                className={wholeRowsClass(index, products.length, FRESH_FINDS_ROWS)}
-              >
-                <ProductCard product={product} />
-              </li>
-            ))}
-          </ul>
-          {/* On a phone the heading link sits far above the end of a
-              three-row block; this is where the thumb is when it runs out. */}
-          <Link
-            to="/new"
-            className={buttonClass({
-              variant: 'secondary',
-              size: 'md',
-              full: true,
-              className: 'mt-5 sm:hidden',
-            })}
-          >
-            View all new products
-          </Link>
-        </>
+        <ProductRail products={products} scroller={scroller} sync={sync} />
       )}
     </Section>
   )
 }
 
+/** One rail card's width: the last card is always part-cut, the cue for more. */
+const RAIL_CARD = 'flex w-[46%] shrink-0 snap-start sm:w-[31%] lg:w-[23%] xl:w-[19%]'
+
+/** A row of product cards in a snapping scroller (see `useRail`). */
+function ProductRail({
+  products,
+  scroller,
+  sync,
+}: {
+  products: MarketProduct[]
+  scroller: ReturnType<typeof useRail>['scroller']
+  sync: () => void
+}) {
+  return (
+    <ul ref={scroller} onScroll={sync} className={RAIL_SCROLLER}>
+      {products.map((product) => (
+        // `flex` on the item + `h-full` on the card: every card in the row is
+        // as tall as the tallest, so photos, names and prices line up.
+        <li key={product.id} className={RAIL_CARD}>
+          <ProductCard product={product} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 // ---------------------------------------------------------------------------
-// Shop by Category + More to Explore — the global taxonomy, in pictures and
-// in rails. Two bands (base, then alt) so the page keeps alternating between
-// Fresh Finds (alt) and Recently Viewed (base). Both read the one shared
-// `GET /public/browse` fetch the Popular row makes, and both step aside
-// silently when there is too little to show — a decorative band never earns
-// an error state.
+// Shop by Category — the global taxonomy's top level, in pictures. Reads the
+// one shared `GET /public/browse` fetch the Popular row makes, and steps
+// aside silently when there is too little to show — a decorative band never
+// earns an error state.
 // ---------------------------------------------------------------------------
 
 /** Top-level categories, biggest first — "Sports", never also "Team Sports". */
@@ -1346,91 +1342,89 @@ function ShopByCategorySection({ design }: { design: ShopByCategoryDesign }) {
   )
 }
 
-/** Category rails in the More to Explore band. */
-const EXPLORE_RAILS = 3
-/** Products per rail, and the fewest a category needs to get one. */
-const EXPLORE_RAIL_SIZE = 12
-const EXPLORE_RAIL_MIN = 6
+// ---------------------------------------------------------------------------
+// Category rows — the homepage's main product feed (`GET /public/home-rows`):
+// one row per category, from every shop. The server picks the categories (the
+// admin's picks in Homepage sections, else the most specific categories with
+// 6+ products, so "Women" and "Men" each get a row instead of one mixed
+// "Fashion" row) and fills each row with shops taking turns, so one shop's
+// upload burst cannot fill it. The section steps aside when there are no rows.
+// ---------------------------------------------------------------------------
 
-/**
- * One rail per big top-level category: its newest products from every shop.
- * A category with fewer than `EXPLORE_RAIL_MIN` products gets no rail — a
- * rail that cannot scroll is a short row pretending to be a carousel.
- */
-function MoreToExploreSection() {
-  const top = useTopCategories()
-  const picks = (top ?? [])
-    .filter((category) => category.productCount >= EXPLORE_RAIL_MIN)
-    .slice(0, EXPLORE_RAILS)
-  if (top !== null && picks.length === 0) return null
-
-  return (
-    <Section
-      title="More to explore"
-      subtitle="The newest from each top category"
-    >
-      {top === null ? (
-        <CardSkeletons count={5} media="square" layout="rail" />
-      ) : (
-        <div className="space-y-8">
-          {picks.map((category) => (
-            <CategoryRail key={category.slug} category={category} />
-          ))}
-        </div>
-      )}
-    </Section>
-  )
-}
-
-function CategoryRail({ category }: { category: BrowsableCategory }) {
-  const { scroller, sync, arrows } = useRail()
-  const [products, setProducts] = useState<MarketProduct[] | null>(null)
+function useHomeRows() {
+  const [rows, setRows] = useState<HomeRow[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let cancelled = false
+    setFailed(false)
+    setRows(null)
     discoveryApi
-      .browseCategory(category.slug, { pageSize: EXPLORE_RAIL_SIZE })
-      .then((page) => {
-        if (!cancelled) setProducts(page.products)
+      .homeRows()
+      .then((items) => {
+        if (!cancelled) setRows(items)
       })
       .catch(() => {
-        if (!cancelled) setProducts([])
+        if (!cancelled) setFailed(true)
       })
     return () => {
       cancelled = true
     }
-  }, [category.slug])
+  }, [attempt])
 
-  if (products !== null && products.length === 0) return null
+  const retry = useCallback(() => setAttempt((n) => n + 1), [])
+  return { rows, failed, retry }
+}
+
+function CategoryRowsSection() {
+  const { rows, failed, retry } = useHomeRows()
+  if (rows !== null && rows.length === 0) return null
 
   return (
-    <div>
-      <div className="mb-3 flex items-center justify-between gap-4">
-        <h3 className="truncate font-heading text-lg font-semibold text-fg sm:text-xl">
-          {category.name}
-        </h3>
+    <div className="border-b border-line bg-surface">
+      <div className={`${CONTENT_COLUMN} ${SECTION_PADDING} space-y-8 sm:space-y-10`}>
+        {failed ? (
+          <SectionError onRetry={retry} />
+        ) : rows === null ? (
+          // Two placeholder rows: the least the section will occupy.
+          <>
+            <CardSkeletons count={5} media="square" layout="rail" />
+            <CardSkeletons count={5} media="square" layout="rail" />
+          </>
+        ) : (
+          rows.map((row) => <CategoryRow key={row.slug} row={row} />)
+        )}
+      </div>
+    </div>
+  )
+}
+
+function CategoryRow({ row }: { row: HomeRow }) {
+  const { scroller, sync, arrows } = useRail()
+  const headingId = `row-${row.slug}`
+  return (
+    <section aria-labelledby={headingId}>
+      <div className="mb-3 flex items-end justify-between gap-4 sm:mb-4">
+        <div className="min-w-0">
+          {/* "Fashion" above "Women" — "Accessories" alone could be anything. */}
+          {row.parentName && (
+            <p className="truncate text-xs font-medium text-muted">{row.parentName}</p>
+          )}
+          <h2
+            id={headingId}
+            className="truncate font-heading text-xl font-semibold text-fg sm:text-2xl"
+          >
+            {row.name}
+          </h2>
+        </div>
         <span className="flex shrink-0 items-center gap-3">
-          {products !== null && arrows}
-          <ViewAllLink to={`/c/${category.slug}`} name={`View all ${category.name}`} />
+          {arrows}
+          <ViewAllLink to={`/c/${row.slug}`} name={`View all ${row.name}`} />
         </span>
       </div>
-      {products === null ? (
-        <CardSkeletons count={5} media="square" layout="rail" />
-      ) : (
-        <ul ref={scroller} onScroll={sync} className={RAIL_SCROLLER}>
-          {products.map((product) => (
-            <li
-              key={product.id}
-              // Percentages, so the last card is always part-cut at the right
-              // edge — the cue that tells a thumb there is more to the right.
-              className="w-[46%] shrink-0 snap-start sm:w-[31%] lg:w-[23%] xl:w-[19%]"
-            >
-              <ProductCard product={product} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+      <ProductRail products={row.products} scroller={scroller} sync={sync} />
+    </section>
   )
 }
 
@@ -1448,7 +1442,7 @@ function CategoryRail({ category }: { category: BrowsableCategory }) {
 function ProductCard({ product }: { product: MarketProduct }) {
   const off = percentOff(product.price, product.compareAtPrice)
   return (
-    <div className="relative h-full min-w-0">
+    <div className="relative h-full w-full min-w-0">
       <SaveButton
         productId={product.id}
         productName={product.name}
@@ -1474,13 +1468,14 @@ function ProductCard({ product }: { product: MarketProduct }) {
             </div>
           )}
         </div>
-        <div className="p-4">
+        {/* Price pinned to the bottom, so it sits on one line across a row. */}
+        <div className="flex flex-1 flex-col p-4">
           <p className="truncate text-xs text-muted">{product.store.name}</p>
           <p className="mt-1 truncate font-heading text-lg font-medium leading-tight text-fg transition-colors group-hover:text-brand">
             {product.name}
           </p>
           {product.price !== null && (
-            <p className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 font-figure text-sm font-semibold text-fg">
+            <p className="mt-auto flex flex-wrap items-baseline gap-x-1.5 pt-1.5 font-figure text-sm font-semibold text-fg">
               {formatPrice(product.price)}
               {product.compareAtPrice && (
                 <>

@@ -1928,6 +1928,7 @@ list in display order — the platform default (below) until an admin saves.
   { "key": "continueShopping", "enabled": true },
   { "key": "topStores", "enabled": false },       // hidden from `/`
   { "key": "shopByCategory", "enabled": true, "design": "circles" },
+  { "key": "moreToExplore", "enabled": true, "categories": [] }, // category rows
   …                                               // every key, once
 ] }
 ```
@@ -1937,10 +1938,39 @@ and always on those (missing or unknown → the default, the first listed):
 `shopByCategory` — `tiles` (default) · `circles` · `chips`.
 Keys, in default order: `banners` · `intro` (welcome bar: `<h1>`, trust
 points) · `popularCategories` (category chips; **off by default**) ·
-`continueShopping` · `topStores` · `shopByCategory` · `freshFinds` ·
-`moreToExplore` · `recentlyViewed` · `myStores` · `becomeSeller`. Header and
+`continueShopping` · `topStores` · `shopByCategory` · `moreToExplore`
+(**category rows** — the key predates the name) · `freshFinds` ·
+`recentlyViewed` · `myStores` · `becomeSeller`. Header and
 footer are not sections. A key added later lands in its default position,
 switched on (`popularCategories`: off); a retired key is dropped.
+`categories` appears **only** on `moreToExplore`, always (a list of global
+category slugs the admin picked, in row order; `[]` = automatic — see
+`GET /public/home-rows`). A list saved before category rows existed (no
+`v: 2` in the stored row) is read with `moreToExplore` moved to directly
+after `shopByCategory`, once; the next admin save keeps whatever order the
+admin then sets.
+
+### `GET /api/v1/public/home-rows`
+The marketplace homepage's **category rows** — one product row per category.
+Anonymous; cached 60 s on the server.
+```jsonc
+{ "success": true, "data": [
+  { "name": "Women", "slug": "fashion-women",
+    "parentName": "Fashion",          // null for a top-level category
+    "productCount": 118,              // whole branch, as in GET /public/browse
+    "products": [ … ] }               // up to 12, the /public/browse/:slug card shape
+] }
+```
+- **Which categories:** the `categories` the admin picked on `moreToExplore`
+  (`/admin/home-sections`), in that order — a picked slug with no
+  discoverable product today is skipped. None picked (or none left) →
+  **automatic**: walking down from each top-level category, the children with
+  6+ products replace their parent; a category with no such child is the row
+  itself. Categories named "Other…" are never a row. The 6 biggest win.
+- **Inside a row:** the newest 60 of the branch, then **shops take turns** —
+  each shop's newest first, then each shop's second newest, … up to 12. No
+  hard per-shop cap: a category with one or two shops still fills its row.
+- A row with no products is left out; no rows → `[]` (the section hides).
 
 ### `GET /api/v1/public/stores/:slug/home`
 Homepage merchandising payload — each product section capped at 12, `catalog` at 24.
@@ -2437,6 +2467,7 @@ global search: `PUBLIC_PRODUCT_VISIBILITY`, published store, and the owner's
 | ---------- | ---- | ------- | ------- |
 | `page`     | int  | 1       |         |
 | `pageSize` | int  | 20      | max 100 |
+| `mix`      | enum | —       | `shops`: page 1 only — read the newest 60, then shops take turns (as in `/public/home-rows`), so one shop cannot fill the row. The homepage Fresh Finds row sends it; `/new` does not and stays strictly newest. |
 
 ```jsonc
 { "success": true,
@@ -4287,13 +4318,16 @@ shape as `GET /public/home-sections` (above). Stored as one
 `platform_settings` row (`marketHomeSections`).
 
 - `GET /api/v1/admin/home-sections` — the current list.
-- `PUT /api/v1/admin/home-sections` — body `{ "sections": [{ "key", "enabled", "design"? }, …] }`,
+- `PUT /api/v1/admin/home-sections` — body `{ "sections": [{ "key", "enabled", "design"?, "categories"? }, …] }`,
   the **full** list: every key exactly once, in the wanted order (wrong length
   or a repeated key → `400`). A reorder, a toggle and a design change are the
   same write. `design` is optional; one a section does not offer → `400`
   (left out → the section keeps its default). `intro` is stored as on
-  whatever is sent. Answers with the stored list. Audited as
-  `marketHome.sections.update` (meta: `order`, `hidden`, `designs`).
+  whatever is sent. `categories` (category rows only — on any other section
+  → `400`): up to 12 global category slugs, no repeats (→ `400`); `[]` =
+  automatic rows. Saved with `v: 2`. Answers with the stored list. Audited as
+  `marketHome.sections.update` (meta: `order`, `hidden`, `designs`,
+  `categoryRows`).
 
 ### Marketplace banners 🔒 admin — `/api/v1/admin/banners`
 

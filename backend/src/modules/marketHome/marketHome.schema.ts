@@ -19,8 +19,8 @@ export const MARKET_HOME_SECTION_KEYS = [
   "continueShopping",
   "topStores",
   "shopByCategory",
-  "freshFinds",
   "moreToExplore",
+  "freshFinds",
   "recentlyViewed",
   "myStores",
   "becomeSeller",
@@ -56,12 +56,33 @@ export const SECTION_DESIGNS: Partial<
   shopByCategory: ["tiles", "circles", "chips"],
 };
 
+/**
+ * `moreToExplore` is the **category rows** section (the key predates the
+ * name): one product row per category. It alone carries `categories` — the
+ * global-category slugs the admin picked, in row order. Empty or missing =
+ * automatic (see `discovery/homeRows.service.ts`).
+ */
+export const CATEGORY_ROWS_KEY = "moreToExplore" satisfies MarketHomeSectionKey;
+
+/** Most rows an admin can pick. Automatic mode shows fewer (`AUTO_ROWS`). */
+export const CATEGORY_ROWS_MAX = 12;
+
 export interface MarketHomeSection {
   key: MarketHomeSectionKey;
   enabled: boolean;
   /** Only on sections listed in `SECTION_DESIGNS`. */
   design?: string;
+  /** Only on `CATEGORY_ROWS_KEY`: picked category slugs, in order. */
+  categories?: string[];
 }
+
+/**
+ * Version of the stored list. A stored list without it was saved before
+ * category rows existed: on read it is upgraded once by moving the rows
+ * directly under Shop by category (`upgradeStoredSections`). The next admin
+ * save writes this version, and from then on the admin's order is kept.
+ */
+export const MARKET_HOME_SETTING_VERSION = 2;
 
 /** `PlatformSetting.key` the list is stored under. */
 export const MARKET_HOME_SETTING_KEY = "marketHomeSections";
@@ -78,6 +99,10 @@ export const marketHomeSectionsSchema = z
           key: z.enum(MARKET_HOME_SECTION_KEYS),
           enabled: z.boolean(),
           design: z.string().max(32).optional(),
+          categories: z
+            .array(z.string().trim().min(1).max(120))
+            .max(CATEGORY_ROWS_MAX)
+            .optional(),
         }),
       )
       .length(MARKET_HOME_SECTION_KEYS.length),
@@ -92,6 +117,21 @@ export const marketHomeSectionsSchema = z
       });
     }
     val.sections.forEach((s, i) => {
+      if (s.categories !== undefined) {
+        if (s.key !== CATEGORY_ROWS_KEY) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["sections", i, "categories"],
+            message: "Only category rows take a category list",
+          });
+        } else if (new Set(s.categories).size !== s.categories.length) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["sections", i, "categories"],
+            message: "A category is picked more than once",
+          });
+        }
+      }
       if (s.design === undefined) return;
       if (!SECTION_DESIGNS[s.key]?.includes(s.design)) {
         ctx.addIssue({
@@ -124,7 +164,12 @@ export function resolveMarketHome(raw: unknown): MarketHomeSection[] {
 
   const seen = new Set<MarketHomeSectionKey>();
   // `design` stays raw here; the final pass keeps it only when it is valid.
-  const out: { key: MarketHomeSectionKey; enabled: boolean; design?: unknown }[] = [];
+  const out: {
+    key: MarketHomeSectionKey;
+    enabled: boolean;
+    design?: unknown;
+    categories?: unknown;
+  }[] = [];
   if (Array.isArray(stored)) {
     for (const item of stored) {
       const key = (item as { key?: unknown } | null)?.key;
@@ -140,6 +185,7 @@ export function resolveMarketHome(raw: unknown): MarketHomeSection[] {
         key: key as MarketHomeSectionKey,
         enabled: (item as { enabled?: unknown }).enabled !== false,
         design: (item as { design?: unknown }).design,
+        categories: (item as { categories?: unknown }).categories,
       });
     }
   }
@@ -155,7 +201,7 @@ export function resolveMarketHome(raw: unknown): MarketHomeSection[] {
     else out.splice(at, 0, entry);
   }
 
-  return out.map(({ key, enabled, design }) => {
+  return out.map(({ key, enabled, design, categories }) => {
     const section: MarketHomeSection = {
       key,
       enabled: enabled || ALWAYS_ON_SECTIONS.includes(key),
@@ -166,6 +212,42 @@ export function resolveMarketHome(raw: unknown): MarketHomeSection[] {
       section.design =
         typeof design === "string" && designs.includes(design) ? design : fallback;
     }
+    if (key === CATEGORY_ROWS_KEY) section.categories = cleanSlugs(categories);
     return section;
   });
+}
+
+/** A stored slug list, cleaned: strings only, no repeats, at most the max. */
+function cleanSlugs(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string" || !item.trim() || out.includes(item)) continue;
+    out.push(item);
+    if (out.length === CATEGORY_ROWS_MAX) break;
+  }
+  return out;
+}
+
+/**
+ * One-time upgrade of a list saved before `MARKET_HOME_SETTING_VERSION` 2:
+ * the category rows move to directly under Shop by category, so a visitor
+ * meets products sorted by kind before anything else. Everything else keeps
+ * the admin's order. Run on READ only — never on an admin's save, or the
+ * admin could not move the rows anywhere else.
+ */
+export function upgradeStoredSections(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+  const value = raw as { v?: unknown; sections?: unknown };
+  if (value.v === MARKET_HOME_SETTING_VERSION || !Array.isArray(value.sections)) {
+    return raw;
+  }
+  const keyOf = (item: unknown) => (item as { key?: unknown } | null)?.key;
+  const sections = [...value.sections];
+  const rowsAt = sections.findIndex((item) => keyOf(item) === CATEGORY_ROWS_KEY);
+  if (rowsAt === -1) return raw;
+  const [rows] = sections.splice(rowsAt, 1);
+  const shopAt = sections.findIndex((item) => keyOf(item) === "shopByCategory");
+  sections.splice(shopAt === -1 ? rowsAt : shopAt + 1, 0, rows);
+  return { ...value, sections };
 }

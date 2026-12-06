@@ -1,7 +1,9 @@
 import { prisma } from "../../config/prisma.js";
 import {
   MARKET_HOME_SETTING_KEY,
+  MARKET_HOME_SETTING_VERSION,
   resolveMarketHome,
+  upgradeStoredSections,
   type MarketHomeSection,
   type MarketHomeSectionsInput,
 } from "./marketHome.schema.js";
@@ -16,7 +18,7 @@ export async function getSections(): Promise<MarketHomeSection[]> {
   const row = await prisma.platformSetting.findUnique({
     where: { key: MARKET_HOME_SETTING_KEY },
   });
-  return resolveMarketHome(row?.value);
+  return resolveMarketHome(upgradeStoredSections(row?.value));
 }
 
 /** Replace the whole list; answers with the normalised list as stored. */
@@ -25,7 +27,13 @@ export async function saveSections(
 ): Promise<MarketHomeSection[]> {
   const sections = resolveMarketHome(input);
   const value = {
-    sections: sections.map(({ key, enabled, design }) => ({ key, enabled, design })),
+    v: MARKET_HOME_SETTING_VERSION,
+    sections: sections.map(({ key, enabled, design, categories }) => ({
+      key,
+      enabled,
+      design,
+      categories,
+    })),
   };
   await prisma.platformSetting.upsert({
     where: { key: MARKET_HOME_SETTING_KEY },

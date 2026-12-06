@@ -31,6 +31,16 @@ export interface MarketStore {
   previewImages: string[]
 }
 
+/** One homepage category row (`GET /public/home-rows`). */
+export interface HomeRow {
+  name: string
+  slug: string
+  /** The parent category ("Fashion" above "Women"); `null` for a top-level one. */
+  parentName: string | null
+  productCount: number
+  products: MarketProduct[]
+}
+
 /** A product on the platform-wide "Fresh Finds" rail (same shape as search hits). */
 export interface MarketProduct {
   id: string
@@ -198,12 +208,23 @@ export const discoveryApi = {
     return callList<MarketProduct>(http.get(`${PUBLIC}/search/products?${params}`))
   },
 
-  /** Newest discoverable products platform-wide (homepage "Fresh Finds"). */
+  /**
+   * Newest discoverable products platform-wide (homepage "Fresh Finds"), with
+   * shops taking turns so one shop's upload burst cannot fill the row.
+   */
   async listNewProducts(pageSize = 12): Promise<MarketProduct[]> {
     const { items } = await callList<MarketProduct>(
-      http.get(`${PUBLIC}/products?pageSize=${pageSize}`),
+      http.get(`${PUBLIC}/products?pageSize=${pageSize}&mix=shops`),
     )
     return items
+  },
+
+  /**
+   * The homepage category rows: one row per category (the admin's picks,
+   * else the automatic ones), each up to 12 products, shops taking turns.
+   */
+  async homeRows(): Promise<HomeRow[]> {
+    return call<HomeRow[]>(http.get(`${PUBLIC}/home-rows`))
   },
 
   /** One page of the same newest-first list — the `/new` listing page. */

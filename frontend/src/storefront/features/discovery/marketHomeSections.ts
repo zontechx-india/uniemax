@@ -27,8 +27,8 @@ export const MARKET_HOME_SECTION_KEYS = [
   'continueShopping',
   'topStores',
   'shopByCategory',
-  'freshFinds',
   'moreToExplore',
+  'freshFinds',
   'recentlyViewed',
   'myStores',
   'becomeSeller',
@@ -41,7 +41,21 @@ export interface MarketHomeSection {
   enabled: boolean
   /** Only on sections listed in `MARKET_HOME_SECTION_DESIGNS`. */
   design?: string
+  /**
+   * Only on category rows (`CATEGORY_ROWS_KEY`): the category slugs the admin
+   * picked, in row order. Empty = automatic.
+   */
+  categories?: string[]
 }
+
+/**
+ * The category rows section — one product row per category. Its key predates
+ * the name. Mirrors `CATEGORY_ROWS_KEY` in the backend.
+ */
+export const CATEGORY_ROWS_KEY = 'moreToExplore' satisfies MarketHomeSectionKey
+
+/** Most rows an admin can pick. Mirrors `CATEGORY_ROWS_MAX` in the backend. */
+export const CATEGORY_ROWS_MAX = 12
 
 /** The ways Shop by category can be drawn (admin → Homepage sections). */
 export const SHOP_BY_CATEGORY_DESIGNS = ['tiles', 'circles', 'chips'] as const
@@ -101,6 +115,7 @@ export const DEFAULT_MARKET_HOME_SECTIONS: MarketHomeSection[] =
       enabled: !DEFAULT_OFF_SECTIONS.includes(key),
     }
     const design = MARKET_HOME_SECTION_DESIGNS[key]?.[0]?.value
+    if (key === CATEGORY_ROWS_KEY) section.categories = []
     return design ? { ...section, design } : section
   })
 
@@ -150,12 +165,12 @@ export const MARKET_HOME_SECTION_META: Record<
   },
   freshFinds: {
     label: 'Fresh Finds',
-    hint: 'The newest products across all stores',
+    hint: 'The newest products, one row — shops take turns',
     icon: BoxIcon,
   },
   moreToExplore: {
-    label: 'More to explore',
-    hint: 'A product row per top category',
+    label: 'Category rows',
+    hint: 'A product row per category — shops take turns',
     icon: GlobeIcon,
   },
   recentlyViewed: {

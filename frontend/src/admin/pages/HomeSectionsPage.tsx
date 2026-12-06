@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { adminApi } from '../features/adminApi'
 import { storefrontOrigin } from '../../shared/appOrigin'
 import {
@@ -6,9 +6,14 @@ import {
   Card,
   ErrorState,
   PageHeader,
+  Segmented,
+  SelectInput,
   Skeleton,
 } from '../ui/primitives'
+import type { BrowsableCategory } from '../../storefront/features/discovery/discoveryApi'
 import {
+  CATEGORY_ROWS_KEY,
+  CATEGORY_ROWS_MAX,
   DEFAULT_MARKET_HOME_SECTIONS,
   MARKET_HOME_SECTION_DESIGNS,
   MARKET_HOME_SECTION_META,
@@ -97,7 +102,8 @@ export default function HomeSectionsPage() {
       (s, i) =>
         s.key === DEFAULT_MARKET_HOME_SECTIONS[i]?.key &&
         s.enabled === DEFAULT_MARKET_HOME_SECTIONS[i]?.enabled &&
-        s.design === DEFAULT_MARKET_HOME_SECTIONS[i]?.design,
+        s.design === DEFAULT_MARKET_HOME_SECTIONS[i]?.design &&
+        (s.categories?.length ?? 0) === 0,
     )
 
   return (
@@ -262,6 +268,20 @@ export default function HomeSectionsPage() {
                           }
                         />
                       )}
+
+                      {section.key === CATEGORY_ROWS_KEY && section.enabled && (
+                        <CategoryRowsPicker
+                          value={section.categories ?? []}
+                          disabled={busy}
+                          onChange={(categories) =>
+                            void save(
+                              sections.map((s) =>
+                                s.key === section.key ? { ...s, categories } : s,
+                              ),
+                            )
+                          }
+                        />
+                      )}
                     </li>
                   )
                 })}
@@ -331,6 +351,170 @@ function DesignPicker({
           </label>
         ))}
       </div>
+    </fieldset>
+  )
+}
+
+/**
+ * Which categories get a homepage row. **Automatic** (no list saved): the
+ * server picks the most specific categories with 6+ products, biggest first.
+ * **Choose**: the admin's own list, in row order. Switching to Choose starts
+ * from the rows the homepage shows right now, so nothing jumps; removing the
+ * last pick goes back to Automatic. Saves on every change, like the rest.
+ */
+function CategoryRowsPicker({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: string[]
+  disabled: boolean
+  onChange: (categories: string[]) => void
+}) {
+  const [all, setAll] = useState<BrowsableCategory[] | null>(null)
+  const [shown, setShown] = useState<{ name: string; slug: string }[] | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  const key = value.join(',')
+  useEffect(() => {
+    let cancelled = false
+    setFailed(false)
+    Promise.all([adminApi.browsableCategories(), adminApi.homeRowNames()])
+      .then(([categories, rows]) => {
+        if (cancelled) return
+        setAll(categories)
+        setShown(rows.map(({ name, slug }) => ({ name, slug })))
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [key])
+
+  const bySlug = useMemo(
+    () => new Map((all ?? []).map((category) => [category.slug, category])),
+    [all],
+  )
+  /** "Fashion › Women" — a child's name alone ("Accessories") is ambiguous. */
+  const fullName = (slug: string) => {
+    const category = bySlug.get(slug)
+    if (!category) return slug
+    const parent = category.parentSlug ? bySlug.get(category.parentSlug) : undefined
+    return parent ? `${parent.name} › ${category.name}` : category.name
+  }
+
+  const manual = value.length > 0
+  const move = (index: number, delta: number) => {
+    const next = [...value]
+    const [item] = next.splice(index, 1)
+    next.splice(index + delta, 0, item!)
+    onChange(next)
+  }
+
+  const addable = (all ?? [])
+    .filter((category) => !value.includes(category.slug))
+    .map((category) => ({
+      value: category.slug,
+      label: `${fullName(category.slug)} · ${category.productCount} products`,
+    }))
+
+  return (
+    <fieldset
+      className="mt-1.5 space-y-3 rounded-lg border border-line bg-surface/70 px-3 py-2.5"
+      disabled={disabled}
+    >
+      <legend className="sr-only">Category rows</legend>
+      <Segmented
+        label="Which categories get a row"
+        value={manual ? 'choose' : 'auto'}
+        options={[
+          { value: 'auto', label: 'Automatic' },
+          { value: 'choose', label: 'Choose categories' },
+        ]}
+        onChange={(mode) => {
+          if (mode === 'auto') onChange([])
+          else if (!manual && shown && shown.length > 0) onChange(shown.map((row) => row.slug))
+        }}
+      />
+
+      {failed ? (
+        <p className="text-xs text-danger">Could not load the categories. Reload the page to try again.</p>
+      ) : all === null || shown === null ? (
+        <Skeleton rows={2} />
+      ) : !manual ? (
+        <p className="text-xs text-muted">
+          The most specific categories with 6 or more products, biggest first. Shops take
+          turns inside each row.{' '}
+          {shown.length > 0 ? (
+            <>
+              Showing now: <span className="font-semibold text-fg">{shown.map((row) => fullName(row.slug)).join(', ')}</span>.
+            </>
+          ) : (
+            'No category has enough products yet, so the section is hidden.'
+          )}
+        </p>
+      ) : (
+        <>
+          <ol className="space-y-1.5">
+            {value.map((slug, index) => {
+              const category = bySlug.get(slug)
+              return (
+                <li
+                  key={slug}
+                  className="flex items-center gap-2 rounded-lg border border-line bg-surface py-1 pl-3 pr-1"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-fg">
+                      {index + 1}. {fullName(slug)}
+                    </span>
+                    <span className="block text-xs text-muted">
+                      {category
+                        ? `${category.productCount} products`
+                        : 'No products now — this row is hidden'}
+                    </span>
+                  </span>
+                  <MoveButton
+                    dir="up"
+                    label={`Move ${fullName(slug)} up`}
+                    disabled={disabled || index === 0}
+                    onClick={() => move(index, -1)}
+                  />
+                  <MoveButton
+                    dir="down"
+                    label={`Move ${fullName(slug)} down`}
+                    disabled={disabled || index === value.length - 1}
+                    onClick={() => move(index, 1)}
+                  />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={disabled}
+                    onClick={() => onChange(value.filter((s) => s !== slug))}
+                    aria-label={`Remove ${fullName(slug)}`}
+                  >
+                    Remove
+                  </Button>
+                </li>
+              )
+            })}
+          </ol>
+          {value.length < CATEGORY_ROWS_MAX ? (
+            <SelectInput
+              label="Add a row"
+              value=""
+              options={[{ value: '', label: 'Pick a category…' }, ...addable]}
+              onChange={(event) => {
+                if (event.target.value) onChange([...value, event.target.value])
+              }}
+            />
+          ) : (
+            <p className="text-xs text-muted">That is the most rows the homepage shows ({CATEGORY_ROWS_MAX}).</p>
+          )}
+          <p className="text-xs text-muted">Remove every row to go back to Automatic.</p>
+        </>
+      )}
     </fieldset>
   )
 }

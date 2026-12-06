@@ -23,6 +23,8 @@ export async function updateSections(request: FastifyRequest) {
     meta: {
       order: sections.map((s) => s.key),
       hidden: sections.filter((s) => !s.enabled).map((s) => s.key),
+      categoryRows:
+        sections.find((s) => s.categories !== undefined)?.categories ?? [],
       designs: Object.fromEntries(
         sections.filter((s) => s.design).map((s) => [s.key, s.design]),
       ),
