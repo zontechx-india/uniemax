@@ -11,6 +11,7 @@ import type { Location } from 'react-router-dom'
 import { toApiError } from '../../../../shared/auth/http'
 import { useBack } from '../../../../shared/navTrail'
 import { usePageTitle } from '../../../../shared/usePageTitle'
+import { useCrimsonTheme } from '../../../../shared/theme/useCrimsonTheme'
 import { storesApi } from '../../../features/stores/storesApi'
 import type {
   HomepageSection,
@@ -88,6 +89,9 @@ export function StoreBuilderPage() {
   const { storeSlug } = useParams()
   const { store, setStore } = useStore(storeSlug)
   const scope = useStoreManageScope()
+  // TRIAL: the builder's chrome matches the shop workspace (its preview is an
+  // iframe, so the shop's own look there is untouched).
+  useCrimsonTheme(scope.mode === 'owner')
 
   if (store === undefined) {
     return (

@@ -65,7 +65,7 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* TRIAL faces for `.theme-crimson` only (product page, Dec 2026): Poppins
+/* TRIAL faces for `.theme-crimson` only (/mystores/{slug}, Dec 2026): Poppins
  * for headings and prices, Manrope for running text (both SIL OFL,
  * self-hosted latin files). ₹ is not in these files, so it falls back to
  * Plus Jakarta Sans, next in each stack. Nothing else loads them. */
@@ -474,17 +474,20 @@
 }
 
 /* ---------------------------------------------------------------------
- * TRIAL THEME "crimson" — the storefront product page only (Dec 2026), to
- * judge the red / black palette before any other screen moves to it.
- * Set by PublicStoreLayout on a wrapper INSIDE the storeVars() frame, so it
- * wins over the shop owner's colours on that page alone. Palette:
+ * TRIAL THEME "crimson" — the seller's shop workspace /mystores/{slug}/**
+ * only (Dec 2026), to judge the red / black palette before other screens
+ * move to it. useCrimsonTheme() (StoreManageLayout) puts the class on
+ * <html> while those pages are open, so the app bar, the phone dock and
+ * dialogs (portals on <body>) wear it too. Palette:
  * onyx #0b090a · carbon black #161a1d · dark garnet #660708 · mahogany red
  * #a4161a / #ba181b · strawberry red #e5383b · silver #b1a7a6 · dust grey
  * #d3d3d3 · white smoke #f5f3f4 · white.
  * Two derived shades: muted text #5f5759 (silver darkened — silver itself is
  * 2.3:1 on white, too faint for text) and the soft red tint #fbeaea.
+ * `:root.theme-crimson` (0,2,0) beats `:root`; the dark rule (0,3,0) beats
+ * `:root[data-theme='dark']`.
  * ------------------------------------------------------------------- */
-.theme-crimson {
+:root.theme-crimson {
   --bg: #f5f3f4;
   --surface: #ffffff;
   --input-bg: #ffffff;
@@ -493,6 +496,8 @@
   --line: #d3d3d3;
   --fg: #161a1d;
   --fg-muted: #5f5759;
+  --dock-surface: #ffffff;
+  --dock-line: #d3d3d3;
 
   /* Mahogany red carries white text at 7.6:1; garnet is its pressed step. */
   --brand: #a4161a;
@@ -500,29 +505,27 @@
   --brand-contrast: #ffffff;
   --brand-soft: #fbeaea;
   --brand-light: #e5383b;
+  --brand-gradient: linear-gradient(135deg, #a4161a 0%, #660708 100%);
+  --brand-gradient-on-dark: linear-gradient(135deg, #f5f3f4 0%, #e5383b 100%);
   --accent: #ba181b;
   --cta: #a4161a;
   --cta-pressed: #ba181b;
   --cta-lo: #660708;
   --cta-contrast: #ffffff;
   --cta-glow: rgba(164, 22, 26, 0.5);
-  --media-blend: multiply;
+  --chart-1: #a4161a;
 
   --font-heading: 'Poppins', 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
   --font-display: 'Poppins', 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
   --font-body: 'Manrope', 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
-
-  background-color: var(--bg);
-  color: var(--fg);
-  font-family: var(--font-body);
 }
-/* Prices read as headline numbers: Poppins, still tabular. */
-.theme-crimson .font-figure {
+/* Figures read as headline numbers: Poppins, still tabular. */
+:root.theme-crimson .font-figure {
   font-family: var(--font-display);
 }
 /* Dark: onyx canvas, carbon-black cards, strawberry red for red text
  * (4.9:1 on carbon black), silver for muted text (7:1). */
-:root[data-theme='dark'] .theme-crimson {
+:root[data-theme='dark'].theme-crimson {
   --bg: #0b090a;
   --surface: #161a1d;
   --input-bg: #161a1d;
@@ -531,15 +534,18 @@
   --line: #2c3033;
   --fg: #f5f3f4;
   --fg-muted: #b1a7a6;
+  --dock-surface: #161a1d;
+  --dock-line: #2c3033;
   --brand: #e5383b;
   --brand-hover: #ff5c5f;
   --brand-contrast: #0b090a;
   --brand-soft: rgba(229, 56, 59, 0.16);
+  --brand-gradient: linear-gradient(135deg, #e5383b 0%, #a4161a 100%);
   --accent: #e5383b;
   --cta: #ba181b;
   --cta-pressed: #a4161a;
   --cta-lo: #660708;
-  --media-blend: normal;
+  --chart-1: #e5383b;
 }
 
 /* Brand gradient helpers — the one place a gradient is allowed (skill's

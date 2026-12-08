@@ -4269,17 +4269,20 @@ derived from it, and the secondary text is lifted to `#9a9a9a` because
   real glyph. The latin normal is preloaded in `index.html` / `admin.html`.
   Fallback: Segoe UI / `system-ui`. One family only; swapping is the
   `@font-face` blocks, the `--font-*` tokens and `typography.ts`.
-  **Trial (Dec 2026) — product page only:** `PublicStoreLayout` wraps the
-  page (header to footer) in an inner `.theme-crimson` div when the route
-  is `/store/:storeSlug/product/:productSlug` (inside the `storeVars()`
-  frame, so it beats the shop's own colours there). It re-points the tokens
-  to a red / black palette (mahogany `#a4161a` CTA and brand, garnet
-  `#660708` pressed, white-smoke `#f5f3f4` page, carbon-black `#161a1d` ink,
-  muted `#5f5759`; dark: onyx page, carbon-black cards, strawberry
+  **Trial (Dec 2026) — the seller's shop workspace only:**
+  `useCrimsonTheme()` (`shared/theme/useCrimsonTheme.ts`), called by
+  `StoreManageLayout` and `StoreBuilderPage` for the **owner** (not the
+  admin console), puts `theme-crimson` on `<html>` while
+  `/mystores/{slug}/**` is open — so the app bar, phone dock and portal
+  dialogs wear it too; the builder's iframe preview keeps the shop's look.
+  `:root.theme-crimson` re-points the tokens to a red / black palette
+  (mahogany `#a4161a` CTA, brand and chart-1, garnet `#660708` pressed,
+  white-smoke `#f5f3f4` page, carbon-black `#161a1d` ink, muted `#5f5759`,
+  dust-grey lines; dark: onyx page, carbon-black cards, strawberry
   `#e5383b` brand) and the fonts: **Poppins** (400–700) for `--font-heading`
-  / `--font-display` and prices (`.font-figure`), **Manrope** (variable
+  / `--font-display` and figures (`.font-figure`), **Manrope** (variable
   400–800) for `--font-body`. Both latin-only files in `public/fonts/`, not
-  preloaded; ₹ falls back to Plus Jakarta Sans. Other pages are unchanged.
+  preloaded; ₹ falls back to Plus Jakarta Sans. Other screens are unchanged.
   Display conventions from the prototype: section headings `text-2xl
   sm:text-3xl` semibold, hero `text-4xl sm:text-6xl` bold `leading-none`,
   product-card names `text-lg` medium `leading-tight` — 700 is reserved for
