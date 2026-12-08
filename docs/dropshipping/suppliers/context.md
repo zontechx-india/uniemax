@@ -40,7 +40,9 @@ Status: ☑ built 20 Oct 2026 (Phase 2) — API tests pass on dev; screen walkth
 
 ### The seller invites a supplier
 Store management → **Suppliers** → **Invite a supplier**, in two steps (*Next*, *Back*):
-1. The supplier's name, and a phone or an email (at least one).
+1. The supplier's name, and a **Mobile number** or an **Email** (at least one; neither is
+   marked optional). The sheet says it must be the number or email the supplier **signs in
+   with** (the invite is personal, D-52), not just a WhatsApp number.
 2. The two terms:
 - **"Can customers pay cash on delivery for this supplier's products?"** No
   answer pre-selected: *Yes — the supplier collects the cash through their

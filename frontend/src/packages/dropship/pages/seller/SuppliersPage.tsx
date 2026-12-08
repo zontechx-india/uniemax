@@ -103,7 +103,7 @@ export function SuppliersPage() {
         <EmptyState
           icon={UsersIcon}
           title="Invite your first supplier"
-          description="Send your supplier a link on WhatsApp. They join, choose the products they'll supply and set a price for you."
+          description="Send your supplier a link on WhatsApp or by email. They join, choose the products they'll supply and set a price for you."
           steps={[
             { icon: UsersIcon, label: 'Invite your supplier' },
             { icon: BoxIcon, label: 'They offer products' },
@@ -374,22 +374,26 @@ function InviteSheet({
             maxLength={100}
             error={errors.name}
           />
+          <p className="text-sm text-muted">
+            Enter a mobile number or an email, at least one. Only the person who signs in with it can join.
+          </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <TextField
-              label="WhatsApp number"
+              label="Mobile number"
               placeholder="98765 43210"
               inputMode="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               error={errors.phone}
+              hint="They sign in with this number. You can send the link on WhatsApp next."
             />
             <TextField
-              label="Email (optional)"
+              label="Email"
               type="email"
               placeholder="supplier@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              hint="We'll email the link too."
+              hint="They can sign in with this instead. We'll email the link too."
             />
           </div>
           </>
