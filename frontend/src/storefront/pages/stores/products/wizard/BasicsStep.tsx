@@ -108,7 +108,7 @@ export function BasicsStep({
     if (!name.trim()) return setError('Give the product a name first.')
     if (!categoryId) return setError('Choose the sub-category it belongs in — tap one under Category.')
     // One question, answered once: step 3 builds on it and never asks again.
-    if (askPlan && plan === null) return setError('Tap “Just one” or “Many options” first.')
+    if (askPlan && plan === null) return setError('Tap “Only one kind” or “Many colours or sizes” first.')
     setError(null)
 
     const unchanged =
@@ -187,7 +187,7 @@ export function BasicsStep({
               many={false}
               values={example.values}
               active={plan === 'one'}
-              title="Just one"
+              title="Only one kind"
               body="One price, one stock"
               onClick={() => onPlanChange('one')}
             />
@@ -195,7 +195,7 @@ export function BasicsStep({
               many
               values={example.values}
               active={plan === 'many'}
-              title="Many options"
+              title="Many colours or sizes"
               body={listWords(example.values)}
               onClick={() => onPlanChange('many')}
             />

@@ -90,8 +90,14 @@ A paused copy shows the reason, and for `COST_ABOVE_PRICE` a one-tap fix:
 ₹569]"*. The fix price is `cost + max(0, price − lastCost)`, capped at MRP.
 `LINK_INACTIVE` links to **Suppliers**. Once the store has a supplier, the
 empty product list carries the entry point. In the editor, **Your price** shows
-each option's price, supplier price, MRP and "You earn", the follow switch,
-**New option available** (price + **Add it**), **Get supplier's latest photos
+(with two or more options) a **Your price for all** box with **Apply**, which
+fills every row; then one row per option with its colour's main photo, the
+supplier price, **You earn ₹x** (green) or **Loss ₹x** (red) for the saved
+price ("Earning shows after saving" once the price is changed, as the earning
+needs the delivery and fee rules the server applies), and the price box with
+"Up to ₹MRP" under it; the follow switch; **New from the supplier** (each new
+option with its price box already filled with the shop's usual price, +
+**Add**), **Get supplier's latest photos
 and description** and **Remove from my store**; **Delivery & payment** shows
 the delivery area and COD read-only, *Set by {supplier}*.
 
@@ -143,7 +149,7 @@ and by the hourly job (`jobIntervalMs`). For each copy linked to the changed sto
 | C-5 | The supplier disables or deletes a product or option. | The copy, or that option, pauses (`SOURCE_REMOVED`). Open orders keep their snapshots. |
 | C-6 | The supplier stops offering a product. | Copies pause (`SUPPLY_CLOSED`); the seller is notified. |
 | C-7 | The supplier, its store, or the link becomes inactive. | Copies pause (`SUPPLIER_INACTIVE` / `LINK_INACTIVE`). |
-| C-8 | The supplier adds a new option. | Not added automatically. *"New option available — add it"* with a price. |
+| C-8 | The supplier adds a new option. | Not added automatically. *"New from the supplier"* with its price box already filled (the shop's usual price) and **Add**. |
 | C-9 | The supplier deletes a photo the copy used. | Copies own their photos (copied at add time). |
 | C-10 | The seller adds the same product twice. | `@@unique([sellerStoreId, supplyProductId])` → 409 *"Already in your store"*; the catalogue card shows **In your shop — view**. |
 | C-11 | Products of a supplier the seller isn't linked to. | Not in the catalogue; `add` refuses them. |

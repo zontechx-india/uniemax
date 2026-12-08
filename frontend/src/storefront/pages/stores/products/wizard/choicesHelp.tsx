@@ -2,6 +2,7 @@ import { MediaImg } from '../../../../../shared/media/MediaImg'
 import type { ProductOptionType, StoreProductMediaItem } from '../../../../features/stores/storesApi'
 import { EyeIcon, PaletteIcon } from '../../../../layout/icons'
 import { RadioDot, Section } from './shared'
+import { colourHex } from './productColours'
 
 /**
  * Teaching "one product, many colours" without a demo. Sellers new to
@@ -81,20 +82,9 @@ export function listWords(values: string[]): string {
 const SHIRT =
   'M17 6 8 10 3 19l7 4 2-3v22h24V20l2 3 7-4-5-9-9-4c-1 3-3.5 5-7 5s-6-2-7-5Z'
 
-/**
- * Product colours, not UI colours: a swatch shows the cloth the seller
- * sells, so these are data (like a variant swatch), not theme tokens.
- */
-const SWATCH: Record<string, string> = {
-  black: '#262A33', white: '#F7F7F4', grey: '#9AA0AA', gray: '#9AA0AA', red: '#D2393F',
-  maroon: '#7D2235', pink: '#E87BA4', blue: '#3B6FD8', navy: '#24366B', green: '#2E9E6A',
-  yellow: '#F2C14E', orange: '#EE8A3C', purple: '#7B4FD6', brown: '#8A5A3B', beige: '#DCCBAE',
-  cream: '#F1E7D0', gold: '#D1A637', silver: '#C3C8CF', peach: '#F4B394', teal: '#2C9A9A',
-}
-
-/** The example's values as swatches — only when every one is a colour we can draw. */
+/** The example's values as swatches — only when every one is a colour we can draw (`productColours`). */
 function swatches(values: string[]): string[] | null {
-  const colours = values.map((v) => SWATCH[v.trim().toLowerCase()])
+  const colours = values.map((v) => colourHex(v))
   return colours.length >= 3 && colours.every(Boolean) ? (colours as string[]) : null
 }
 

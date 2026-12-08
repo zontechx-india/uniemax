@@ -3,6 +3,7 @@ import { toApiError } from '../../../../shared/auth/http'
 import { Button } from '../../../../shared/ui/Button'
 import { ConfirmDialog } from '../../../../shared/ui/ConfirmDialog'
 import { ErrorNote, InfoNote, TextField } from '../../../../shared/ui/form'
+import { MediaImg } from '../../../../shared/media/MediaImg'
 import { describeDeliveryRule } from '../../../../storefront/features/stores/deliveryRules'
 import type { StoreProduct } from '../../../../storefront/features/stores/storesApi'
 import { storeCatalogApi } from '../../../../storefront/features/stores/storesApi'
@@ -42,9 +43,28 @@ export function SuppliedPricingStep({
     Object.fromEntries(supplied.variants.map((v) => [v.variantId, String(v.price)])),
   )
   const [newPrice, setNewPrice] = useState<Record<string, string>>({})
+  /** "Your price for all" — empty until typed; Apply copies it to every row. */
+  const [allPrice, setAllPrice] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
+  const many = supplied.variants.length > 1
+  /** A new option starts at the price the seller uses most: the one for all, else the first row's. */
+  const usualPrice = allPrice || prices[supplied.variants[0]?.variantId ?? ''] || ''
+  /** Each row's main photo, from the colour it belongs to. */
+  const photoOf = (variantId: string) => {
+    const variant = product.variants.find((v) => v.id === variantId)
+    const id = variant?.mediaIds?.[0] ?? variant?.mediaId ?? null
+    return (id ? product.media.find((m) => m.id === id)?.url : null) ?? product.media[0]?.url ?? null
+  }
+
+  const applyAll = () => {
+    const value = allPrice.trim()
+    if (!value) return
+    setPrices(Object.fromEntries(supplied.variants.map((v) => [v.variantId, value])))
+    setError(null)
+    showToast(`₹${value} set for all ${supplied.variants.length}`)
+  }
 
   const run = async (key: string, fn: () => Promise<void>) => {
     setBusy(key)
@@ -81,28 +101,69 @@ export function SuppliedPricingStep({
       title="Your price"
       lead={`Supplied by ${supplied.supplier.name}. You set the price; options, stock and MRP come from the supplier.`}
     >
+      {/* One price for every colour and size, then only the exceptions. */}
+      {many && (
+        <form
+          className="flex items-end gap-2 rounded-md border border-line bg-surface p-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            applyAll()
+          }}
+        >
+          <div className="min-w-0 flex-1">
+            <TextField
+              label="Your price for all (₹)"
+              inputMode="decimal"
+              value={allPrice}
+              onChange={(e) => setAllPrice(e.target.value.replace(/[^\d.]/g, ''))}
+            />
+          </div>
+          <Button type="submit" variant="ink" disabled={!allPrice.trim()}>
+            Apply
+          </Button>
+        </form>
+      )}
+
       <ul className="divide-y divide-line rounded-md border border-line bg-surface">
-        {supplied.variants.map((v) => (
-          <li key={v.variantId} className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center">
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-fg">{v.name === 'Default' ? product.name : v.name}</p>
-              <p className="text-xs text-muted">
-                Supplier price {money(v.cost)}
-                {v.mrp != null ? ` · MRP ${money(v.mrp)}` : ''}
-                {v.youEarn != null ? ` · You earn ${money(v.youEarn)}` : ''}
-                {!v.isActive ? ' · Paused' : ''}
-              </p>
-            </div>
-            <div className="w-full sm:w-36">
-              <TextField
-                label="Your price (₹)"
-                inputMode="decimal"
-                value={prices[v.variantId] ?? ''}
-                onChange={(e) => setPrices((p) => ({ ...p, [v.variantId]: e.target.value.replace(/[^\d.]/g, '') }))}
-              />
-            </div>
-          </li>
-        ))}
+        {supplied.variants.map((v) => {
+          const typed = prices[v.variantId] ?? ''
+          const changed = Number(typed) !== v.price
+          const photo = photoOf(v.variantId)
+          return (
+            <li key={v.variantId} className="flex items-center gap-3 px-3 py-3">
+              <span className="h-14 w-12 shrink-0 overflow-hidden rounded-md bg-fg/5">
+                {photo && <MediaImg sizes="48px" src={photo} alt="" className="h-full w-full object-cover" />}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-base font-semibold break-words text-fg">
+                  {v.name === 'Default' ? product.name : v.name}
+                </p>
+                <p className="text-sm text-muted">
+                  Supplier {money(v.cost)}
+                  {!v.isActive ? ' · Paused' : ''}
+                </p>
+                {changed ? (
+                  <p className="text-sm text-muted">Earning shows after saving</p>
+                ) : (
+                  v.youEarn != null && (
+                    <p className={`text-sm font-bold ${v.youEarn < 0 ? 'text-danger' : 'text-success'}`}>
+                      {v.youEarn < 0 ? `Loss ${money(-v.youEarn)}` : `You earn ${money(v.youEarn)}`}
+                    </p>
+                  )
+                )}
+              </div>
+              <div className="w-28 shrink-0">
+                <TextField
+                  label="Your price"
+                  inputMode="decimal"
+                  hint={v.mrp != null ? `Up to ${money(v.mrp)}` : undefined}
+                  value={typed}
+                  onChange={(e) => setPrices((p) => ({ ...p, [v.variantId]: e.target.value.replace(/[^\d.]/g, '') }))}
+                />
+              </div>
+            </li>
+          )
+        })}
       </ul>
 
       <div className="space-y-2">
@@ -126,18 +187,21 @@ export function SuppliedPricingStep({
       </div>
 
       {supplied.newOptions.length > 0 && (
-        <section className="space-y-2 rounded-md border border-line p-3 bg-surface">
-          <p className="text-sm font-semibold text-fg">New option available</p>
+        <section className="space-y-3 rounded-md border border-brand/30 bg-brand-soft p-3">
+          <p className="text-base font-semibold text-fg">
+            {supplied.newOptions.length === 1 ? 'New from the supplier' : `${supplied.newOptions.length} new from the supplier`}
+          </p>
           {supplied.newOptions.map((o) => (
-            <div key={o.supplyVariantId} className="flex flex-col gap-2 sm:flex-row sm:items-end">
-              <p className="flex-1 text-sm text-fg">
-                {o.name} <span className="text-xs text-muted">· supplier price {money(o.cost)}</span>
-              </p>
-              <div className="w-full sm:w-32">
+            <div key={o.supplyVariantId} className="flex items-end gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="text-base font-semibold break-words text-fg">{o.name}</p>
+                <p className="text-sm text-muted">Supplier {money(o.cost)}</p>
+              </div>
+              <div className="w-28 shrink-0">
                 <TextField
-                  label="Your price (₹)"
+                  label="Your price"
                   inputMode="decimal"
-                  value={newPrice[o.supplyVariantId] ?? ''}
+                  value={newPrice[o.supplyVariantId] ?? usualPrice}
                   onChange={(e) =>
                     setNewPrice((p) => ({ ...p, [o.supplyVariantId]: e.target.value.replace(/[^\d.]/g, '') }))
                   }
@@ -145,17 +209,18 @@ export function SuppliedPricingStep({
               </div>
               <Button
                 variant="secondary"
-                size="sm"
                 loading={busy === o.supplyVariantId}
+                disabled={!(newPrice[o.supplyVariantId] ?? usualPrice)}
                 onClick={() =>
                   run(o.supplyVariantId, async () => {
-                    const next = await suppliedApi.addOption(storeId, supplied.id, o.supplyVariantId, Number(newPrice[o.supplyVariantId]))
+                    const price = Number(newPrice[o.supplyVariantId] ?? usualPrice)
+                    const next = await suppliedApi.addOption(storeId, supplied.id, o.supplyVariantId, price)
                     onSupplied(next)
                     showToast(`${o.name} added`)
                   })
                 }
               >
-                Add it
+                Add
               </Button>
             </div>
           ))}

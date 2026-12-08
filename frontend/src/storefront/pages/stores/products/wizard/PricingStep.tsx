@@ -29,18 +29,25 @@ import type {
 } from '../../../../features/stores/storesApi'
 import { CheckIcon, PaletteIcon, PlusIcon, SlidersIcon, TagIcon } from '../../../../layout/icons'
 import { CameraIcon } from '../../media/icons'
+import { BigSwitch } from '../../ui/BigSwitch'
 import { OptionTypesEditor } from '../OptionTypesEditor'
 import type { OptionsDraft } from '../OptionTypesEditor'
 import { VariantMatrix } from '../VariantMatrix'
 import { PlatformFeeNote } from './PlatformFeeNote'
 import {
   LooksQuestion,
+  MAX_VARIANT_PHOTOS,
   VariantPhotos,
   initiallySame,
   photoChoiceFor,
   rowsWithPhotos,
+  valueList,
   valueWithoutPhoto,
 } from './VariantPhotos'
+import { ColourSection, SizeSection } from './ColoursAndSizes'
+import { ColoursFromPhotos, EVERY_COLOUR } from './ColoursFromPhotos'
+import type { PhotoColours } from './ColoursFromPhotos'
+import { isColourName, isSizeName } from './productColours'
 import { ChoicesPreview, exampleChoice, listWords, VersionCard } from './choicesHelp'
 import { Field, Hint, inputClass, MoneyInput, Section, StepButtons, StepError, StepShell, Stepper } from './shared'
 import { clearLocalDraft, readLocalDraft, writeLocalDraft } from './localDraft'
@@ -169,6 +176,15 @@ export function PricingStep({
   const [missingPhoto, setMissingPhoto] = useState<string | null>(null)
   /** "Same photos for all colours" — no lists; every photo shows with every colour. */
   const [samePhotos, setSamePhotos] = useState(() => restored?.samePhotos ?? initiallySame(initial.d.rows))
+  /** "What colour is this?" is open. */
+  const [photoColoursOpen, setPhotoColoursOpen] = useState(false)
+  /** The colours came from the seller tapping their photos — the Colour photos screen has nothing left to ask. */
+  const [coloursFromPhotos, setColoursFromPhotos] = useState(false)
+  /** Price & stock: one set of numbers for every item, unless the seller turns this on. */
+  const [perItem, setPerItem] = useState(() => restored?.perItem ?? rowsDiffer(initial.d.rows))
+  const [same, setSame] = useState<SameFields>(() => restored?.same ?? sameFrom(initial.d.rows))
+  /** The option editor for anything besides colours and sizes, one tap away. */
+  const [showOtherOptions, setShowOtherOptions] = useState(false)
 
   // Keep the unsaved work on this device on every change (cleared on save).
   useEffect(() => {
@@ -182,8 +198,10 @@ export function PricingStep({
       compareAt,
       stock,
       sku,
+      perItem,
+      same,
     } satisfies LocalPricing)
-  }, [fresh, product.id, mode, draft, samePhotos, price, compareAt, stock, sku])
+  }, [fresh, product.id, mode, draft, samePhotos, price, compareAt, stock, sku, perItem, same])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -200,10 +218,45 @@ export function PricingStep({
   const photoType = photoChoice ? (draft.types.find((t) => t.key === photoChoice.key) ?? null) : null
   const looksAnswer = photoChoice && looks?.key === photoChoice.key ? looks.yes : null
   const needsPhotos = photoType !== null && (!photoChoice!.ask || looksAnswer === true)
-  const parts = photoType
+
+  // Colours and sizes get their own simple screens when the category uses
+  // them (or the product already has them); anything else stays in the editor.
+  const colourPreset = presets.find((p) => isColourName(p.name)) ?? null
+  const sizePreset = presets.find((p) => isSizeName(p.name)) ?? null
+  const colourType = draft.types.find((t) => isColourName(t.name)) ?? null
+  const sizeType = draft.types.find((t) => isSizeName(t.name) && t !== colourType) ?? null
+  const showColours = colourPreset !== null || colourType !== null
+  const showSizes = sizePreset !== null || sizeType !== null
+  const simpleKeys = new Set(
+    [showColours ? colourType?.key : undefined, showSizes ? sizeType?.key : undefined].filter(
+      (k): k is string => !!k,
+    ),
+  )
+  const otherPresets = unusedPresets.filter(
+    (p) => !(showColours && isColourName(p.name)) && !(showSizes && isSizeName(p.name)),
+  )
+  const otherOpen =
+    !(showColours || showSizes) ||
+    showOtherOptions ||
+    groups.length > 0 ||
+    draft.types.some((t) => !simpleKeys.has(t.key))
+  /** Photos per colour, as the Colours section shows them. */
+  const photoCounts: Record<string, number> =
+    colourType && !samePhotos
+      ? Object.fromEntries(
+          colourType.values.map((v) => [v.value, valueList(draft.rows, colourType.key, v.key, images).length]),
+        )
+      : {}
+  // Colours picked from photos already have their photos: the Colour photos
+  // screen would only ask again.
+  const photosComplete =
+    photoType !== null && needsPhotos && !samePhotos && valueWithoutPhoto(photoType, draft.rows, images) === null
+  const showPhotosPart = photoType !== null && !(coloursFromPhotos && photosComplete && photoType.key === colourType?.key)
+  const parts = showPhotosPart
     ? (['choices', 'photos', 'prices'] as const)
     : (['choices', 'prices'] as const)
   const cardCount = draft.types.length + groups.length
+  const offeredCount = draft.rows.filter((row) => !row.removed).length
   const example = exampleChoice(presets)
   /** One name per screen, used by the header, the 1-2-3 strip and the title alike. */
   const partLabel = (p: 'choices' | 'photos' | 'prices') =>
@@ -253,6 +306,151 @@ export function PricingStep({
       order: [...order, key],
     })
   }
+
+  /**
+   * New option types from the Colours / Sizes screens: the rows are
+   * reconciled the same way as the editor's, then optionally given photos,
+   * and saved combinations about to go are confirmed first.
+   */
+  const applyTypes = (
+    types: OptionTypeDraft[],
+    nextOrder: string[],
+    patch?: (rows: VariantDraft[]) => VariantDraft[],
+  ) => {
+    const reconciled = reconcileDraft(draft.rows, types)
+    const rows = patch ? patch(reconciled.rows) : reconciled.rows
+    const saved = reconciled.dropped.filter((row) => row.id !== undefined)
+    if (saved.length > 0) {
+      setPendingDrop({ types, rows, groups, order: nextOrder, dropped: saved })
+      return
+    }
+    setDraft({ types, rows })
+    setOrder(nextOrder)
+    setError(null)
+  }
+
+  /**
+   * Set the colours (or sizes) to these names: the option is made when it
+   * is new (colour first, so the price list groups by colour), keeps each
+   * value's key when a name stays, and goes when no name is left.
+   * `photosOf` gives each colour its photos (from "What colour is this?").
+   */
+  const setChoice = (kind: 'colour' | 'size', names: string[], photosOf?: (value: string) => string[]) => {
+    const current = kind === 'colour' ? colourType : sizeType
+    if (names.length === 0) {
+      if (!current) return
+      applyTypes(
+        draft.types.filter((t) => t.key !== current.key),
+        order.filter((k) => k !== current.key),
+      )
+      return
+    }
+    const values = names.map(
+      (name) =>
+        current?.values.find((v) => v.value.toLowerCase() === name.toLowerCase()) ?? { key: newKey(), value: name },
+    )
+    let types: OptionTypeDraft[]
+    let nextOrder = order
+    let key: string
+    if (current) {
+      key = current.key
+      types = draft.types.map((t) => (t.key === key ? { ...t, values } : t))
+    } else {
+      key = newKey()
+      const preset = kind === 'colour' ? colourPreset : sizePreset
+      const made = { key, name: preset?.name ?? (kind === 'colour' ? 'Colour' : 'Size'), values }
+      const colourKey = colourType?.key
+      types =
+        kind === 'colour'
+          ? [made, ...draft.types]
+          : [...draft.types.filter((t) => t.key === colourKey), made, ...draft.types.filter((t) => t.key !== colourKey)]
+      nextOrder =
+        kind === 'colour'
+          ? [key, ...order]
+          : [...order.filter((k) => k === colourKey), key, ...order.filter((k) => k !== colourKey)]
+    }
+    const named = new Map(values.map((v) => [v.key, v.value]))
+    applyTypes(
+      types,
+      nextOrder,
+      photosOf
+        ? (rows) =>
+            rows.map((row) => {
+              const value = named.get(row.valueKeys[key] ?? '')
+              return value === undefined ? row : { ...row, mediaIds: photosOf(value) }
+            })
+        : undefined,
+    )
+  }
+
+  /** "What colour is this?" opens on what the seller answered before, if every colour has its photos. */
+  const photoColours = (): PhotoColours => {
+    if (!colourType) return {}
+    const answers: PhotoColours = {}
+    let complete = colourType.values.length > 0
+    for (const v of colourType.values) {
+      const list = valueList(draft.rows, colourType.key, v.key, images)
+      if (list.length === 0) complete = false
+      for (const m of list) if (!(m.id in answers)) answers[m.id] = v.value
+    }
+    if (!complete || samePhotos) return {}
+    for (const m of images) if (!(m.id in answers)) answers[m.id] = EVERY_COLOUR
+    return answers
+  }
+
+  /** The seller's answers become the colours, each with its own photos, in photo order. */
+  const usePhotoColours = (answers: PhotoColours) => {
+    setPhotoColoursOpen(false)
+    const names = [
+      ...new Set(images.map((m) => answers[m.id]).filter((a): a is string => !!a && a !== EVERY_COLOUR)),
+    ]
+    if (names.length === 0) return setChoice('colour', [])
+    setChoice('colour', names, (value) =>
+      images
+        .filter((m) => answers[m.id] === value)
+        .map((m) => m.id)
+        .slice(0, MAX_VARIANT_PHOTOS),
+    )
+    setSamePhotos(false)
+    setColoursFromPhotos(true)
+  }
+
+  /** On: the table starts from the shared numbers. Off: the first item's numbers become everyone's. */
+  const togglePerItem = (on: boolean) => {
+    if (on) {
+      setDraft({
+        ...draft,
+        rows: draft.rows.map((row) => (row.removed ? row : { ...row, ...filledOnly(same) })),
+      })
+    } else {
+      setSame(sameFrom(draft.rows))
+    }
+    setPerItem(on)
+    setError(null)
+  }
+
+  /** The shared numbers, checked like the single-version fields. */
+  const checkSame = (): string | null => {
+    const value = Number(same.price)
+    if (!same.price.trim()) return supplyOnly ? 'Enter the suggested price.' : 'Enter the selling price.'
+    if (Number.isNaN(value) || value < 0) return 'Enter the price in numbers only, e.g. 1299.'
+    if (same.compareAt.trim() && !(Number(same.compareAt) > value)) {
+      return 'MRP must be higher than the selling price.'
+    }
+    if (same.stock.trim() === '') return 'Enter how many of each you have, e.g. 10. Put 0 if sold out.'
+    return null
+  }
+
+  /** The draft as it is saved: with "same for all", every item on sale takes the shared numbers. */
+  const draftToSave = (): Draft =>
+    perItem || draft.types.length === 0
+      ? draft
+      : {
+          ...draft,
+          rows: draft.rows.map((row) =>
+            row.removed ? row : { ...row, price: same.price, compareAt: same.compareAt, stock: same.stock },
+          ),
+        }
 
   /** The four single-version fields, checked. */
   const readSingleFields = ():
@@ -323,7 +521,7 @@ export function PricingStep({
    */
   const validateOptions = (d: Draft, g: GroupDraft[]): string | null => {
     if (d.types.length === 0 && g.length === 0) {
-      return 'Add at least one option, like Size or Colour — or pick “Just one”.'
+      return 'Add a colour, a size or another option — or pick “Only one kind”.'
     }
     if (d.types.length > 0) {
       const result = draftToInput(d.types, d.rows)
@@ -401,16 +599,19 @@ export function PricingStep({
     }, 400)
 
   const saveOptions = async () => {
-    const problem = validateOptions(draft, groups)
+    const sameProblem = !perItem && draft.types.length > 0 ? checkSame() : null
+    if (sameProblem) return setError(sameProblem)
+    const toSave = draftToSave()
+    const problem = validateOptions(toSave, groups)
     if (problem) {
       setError(problem)
-      if (rowsNeedingPrice(draft.rows) > 0) pointAtEmptyPrice()
+      if (perItem && rowsNeedingPrice(toSave.rows) > 0) pointAtEmptyPrice()
       return
     }
     setError(null)
     setBusy(true)
     try {
-      await persist(draft, groups)
+      await persist(toSave, groups)
       clearLocalDraft(product.id, 'pricing')
       onNext()
     } catch (err) {
@@ -473,13 +674,13 @@ export function PricingStep({
    * checked with everything else on the final Continue.
    */
   const toPrices = () => {
-    if (draft.types.length === 0) return setError('Add at least one option, like Size or Colour.')
+    if (draft.types.length === 0) return setError('Add a colour, a size or another option first.')
     const unnamed = draft.types.find((t) => !t.name.trim())
     if (unnamed) return setError('Give every option a name, like “Size”.')
     const empty = draft.types.find((t) => t.values.length === 0)
     if (empty) return setError(`Add at least one value to “${empty.name.trim()}” — for example S, M, L.`)
     setError(null)
-    setPart(photoType ? 'photos' : 'prices')
+    setPart(showPhotosPart ? 'photos' : 'prices')
   }
 
   /** Photos screen → prices: every look on sale needs its own photo. */
@@ -503,7 +704,7 @@ export function PricingStep({
 
   const next = () => {
     if (mode === null) {
-      return setError('Pick one first: “Just one” or “Many options”.')
+      return setError('Pick one first: “Only one kind” or “Many colours or sizes”.')
     }
     // Typed options are priced on their own screen.
     if (mode === 'options' && part === 'choices' && draft.types.length > 0) return toPrices()
@@ -582,7 +783,7 @@ export function PricingStep({
           ? needsPhotos
             ? `Customers tap a ${photoType.name.trim().toLowerCase()} and see its photos.`
             : undefined
-          : mode === 'options' && part === 'prices'
+          : mode === 'options' && part === 'prices' && perItem
           ? supplyOnly
             ? 'Suggested price and stock for each. Your price for sellers comes last.'
             : 'A price and stock for each one.'
@@ -622,7 +823,7 @@ export function PricingStep({
         <div className="flex items-center gap-3 rounded-lg border border-line bg-surface px-4 py-2.5">
           <CheckIcon className="h-5 w-5 shrink-0 text-success" />
           <p className="min-w-0 flex-1 text-base font-semibold text-fg">
-            {mode === 'single' ? 'Just one — one price, one stock' : 'Many options'}
+            {mode === 'single' ? 'Only one kind — one price, one stock' : 'Many colours or sizes'}
           </p>
           <Button type="button" variant="ghost" size="sm" onClick={() => setAskAgain(true)} className="px-2.5">
             Change
@@ -630,13 +831,13 @@ export function PricingStep({
         </div>
       )}
       {part === 'choices' && (mode === null || askAgain) && (
-        <Section title="One or many options?" icon={PaletteIcon}>
-          <div role="radiogroup" aria-label="One or many options?" className="grid grid-cols-2 gap-2.5">
+        <Section title="Different colours or sizes?" icon={PaletteIcon}>
+          <div role="radiogroup" aria-label="Does it come in different colours or sizes?" className="grid grid-cols-2 gap-2.5">
             <VersionCard
               many={false}
               values={example.values}
               active={mode === 'single'}
-              title="Just one"
+              title="Only one kind"
               body="One price, one stock"
               onClick={() => {
                 setMode('single')
@@ -648,7 +849,7 @@ export function PricingStep({
               many
               values={example.values}
               active={mode === 'options'}
-              title="Many options"
+              title="Many colours or sizes"
               body={listWords(example.values)}
               onClick={() => {
                 setMode('options')
@@ -677,12 +878,54 @@ export function PricingStep({
           {singleFields}
         </Section>
       ) : part === 'choices' ? (
-        <Section title="Options" icon={SlidersIcon}>
-          {unusedPresets.length > 0 && (
+        <>
+        {showColours && (
+          <ColourSection
+            values={colourType?.values.map((v) => v.value) ?? []}
+            photoCounts={photoCounts}
+            suggested={colourPreset?.values ?? []}
+            canUsePhotos={images.length >= 2}
+            onPhotos={() => setPhotoColoursOpen(true)}
+            onChange={(names) => setChoice('colour', names)}
+            disabled={busy}
+          />
+        )}
+        {showSizes && (
+          <SizeSection
+            values={sizeType?.values.map((v) => v.value) ?? []}
+            suggested={sizePreset?.values ?? []}
+            onChange={(names) => setChoice('size', names)}
+            disabled={busy}
+          />
+        )}
+        {photoColoursOpen && (
+          <ColoursFromPhotos
+            media={images.filter((m) => m.url)}
+            initial={photoColours()}
+            onDone={usePhotoColours}
+            onClose={() => setPhotoColoursOpen(false)}
+          />
+        )}
+        {!otherOpen && (
+          <Button
+            variant="ghost"
+            size="md"
+            onClick={() => setShowOtherOptions(true)}
+            className="mx-4 self-start px-3 sm:mx-0"
+          >
+            <PlusIcon className="h-4 w-4" />
+            Other choices, like weight
+          </Button>
+        )}
+        {otherOpen && (
+        <Section title={showColours || showSizes ? 'Other options' : 'Options'} icon={SlidersIcon}>
+          {otherPresets.length > 0 && (
             <div>
-              <p className="text-sm font-semibold text-fg">Tap what customers choose</p>
+              <p className="text-sm font-semibold text-fg">
+                {showColours || showSizes ? 'Tap to add' : 'Tap what customers choose'}
+              </p>
               <div className="mt-2 flex flex-wrap gap-2">
-                {unusedPresets.map((preset) => (
+                {otherPresets.map((preset) => (
                   <button
                     key={preset.name}
                     type="button"
@@ -706,23 +949,26 @@ export function PricingStep({
             </div>
           )}
 
+          {/* Colours and sizes live in their own sections above; the editor
+              holds everything else, and hands it back merged. */}
           <OptionTypesEditor
-            draft={{ types: draft.types, groups, order }}
+            draft={{
+              types: draft.types.filter((t) => !simpleKeys.has(t.key)),
+              groups,
+              order: order.filter((k) => !simpleKeys.has(k)),
+            }}
             product={product}
             storeId={storeId}
-            onChange={changeOptions}
+            onChange={(next) =>
+              changeOptions({
+                types: [...draft.types.filter((t) => simpleKeys.has(t.key)), ...next.types],
+                groups: next.groups,
+                order: [...order.filter((k) => simpleKeys.has(k)), ...next.order],
+              })
+            }
             onCreateMember={(key, value, name) => void createMember(key, value, name)}
             disabled={busy}
           />
-
-          {draft.types.length > 0 && draft.rows.length > 0 && (
-            <p className="flex items-center gap-2 rounded-md bg-success/10 px-3 py-2 text-hint font-medium text-fg">
-              <CheckIcon className="h-4 w-4 shrink-0 text-success" />
-              {draft.rows.filter((row) => !row.removed).length} item
-              {draft.rows.filter((row) => !row.removed).length === 1 ? '' : 's'} to price · next:{' '}
-              {photoType ? 'photos' : 'price & stock'}
-            </p>
-          )}
 
           {draft.types.length === 0 && groups.length > 0 && (
             <div className="border-t border-line pt-3.5">
@@ -732,6 +978,16 @@ export function PricingStep({
             </div>
           )}
         </Section>
+        )}
+
+        {draft.types.length > 0 && draft.rows.length > 0 && (
+          <p className="mx-4 flex items-center gap-2 rounded-md bg-success/10 px-3 py-2 text-hint font-medium text-fg sm:mx-0">
+            <CheckIcon className="h-4 w-4 shrink-0 text-success" />
+            {offeredCount} item{offeredCount === 1 ? '' : 's'} to price · next:{' '}
+            {showPhotosPart ? 'photos' : 'price & stock'}
+          </p>
+        )}
+        </>
       ) : part === 'photos' && photoType ? (
         <Section title={partLabel('photos')} icon={CameraIcon}>
           {photoChoice?.ask && (
@@ -767,19 +1023,69 @@ export function PricingStep({
           )}
         </Section>
       ) : (
-        <Section title="Price & stock of each" icon={TagIcon}>
-          <VariantMatrix
-            types={draft.types}
-            rows={draft.rows}
-            media={images}
-            onChange={(rows) => {
-              setDraft({ ...draft, rows })
-              setError(null)
-            }}
-            disabled={busy}
-          />
-          {/* Each choice has its own price — one note for all of them. */}
-          {!supplyOnly && <PlatformFeeNote storeId={storeId} />}
+        <Section title={perItem ? 'Price & stock of each' : 'Price & stock'} icon={TagIcon}>
+          {/* Most sellers sell every colour and size at one price: one set of
+              numbers first, the full list only when they say some differ. */}
+          {!perItem && (
+            <div className="grid grid-cols-2 gap-x-3 gap-y-4">
+              <Field label={supplyOnly ? 'Suggested price (₹)' : 'Selling price (₹)'}>
+                <MoneyInput value={same.price} onChange={(v) => setSame({ ...same, price: v })} disabled={busy} />
+              </Field>
+              <Field label="MRP (₹)" optional hint="Shown crossed out">
+                <MoneyInput value={same.compareAt} onChange={(v) => setSame({ ...same, compareAt: v })} disabled={busy} />
+              </Field>
+              {supplyOnly ? (
+                <p className="col-span-2 -mt-1.5 text-hint text-muted">
+                  Sellers start from this. Your price for sellers comes in the last step.
+                </p>
+              ) : (
+                <div className="col-span-2 -mt-1.5">
+                  <PlatformFeeNote storeId={storeId} price={same.price} />
+                </div>
+              )}
+              <div className="col-span-2">
+                <Field label="Stock — how many of each" hint="0 = sold out">
+                  <Stepper
+                    value={same.stock}
+                    onChange={(v) => setSame({ ...same, stock: cleanCount(v) })}
+                    label="Stock of each"
+                    disabled={busy}
+                  />
+                </Field>
+              </div>
+            </div>
+          )}
+          <div className={perItem ? '' : 'border-t border-line pt-3.5'}>
+            <BigSwitch
+              checked={perItem}
+              disabled={busy}
+              label="Different price or stock for some"
+              onText="Different price or stock for some"
+              offText="Different price or stock for some"
+              onChange={togglePerItem}
+            />
+            <Hint>
+              {perItem
+                ? 'Set each one below. Turn off to use one price for all.'
+                : `Same for all ${offeredCount} item${offeredCount === 1 ? '' : 's'}. Turn on if some cost more.`}
+            </Hint>
+          </div>
+          {perItem && (
+            <>
+              <VariantMatrix
+                types={draft.types}
+                rows={draft.rows}
+                media={images}
+                onChange={(rows) => {
+                  setDraft({ ...draft, rows })
+                  setError(null)
+                }}
+                disabled={busy}
+              />
+              {/* Each choice has its own price — one note for all of them. */}
+              {!supplyOnly && <PlatformFeeNote storeId={storeId} />}
+            </>
+          )}
         </Section>
       )}
 
@@ -790,7 +1096,7 @@ export function PricingStep({
           mode === 'options' && part !== 'choices'
             ? () => {
                 setError(null)
-                setPart(part === 'prices' && photoType ? 'photos' : 'choices')
+                setPart(part === 'prices' && showPhotosPart ? 'photos' : 'choices')
               }
             : onBack
         }
@@ -885,6 +1191,38 @@ type LocalPricing = {
   compareAt: string
   stock: string
   sku: string
+  perItem?: boolean
+  same?: SameFields
+}
+
+/** The numbers every item shares while "Different price or stock for some" is off. */
+type SameFields = { price: string; compareAt: string; stock: string }
+
+/** The first item on sale's numbers — what "same for all" starts from. */
+function sameFrom(rows: VariantDraft[]): SameFields {
+  const first = rows.find((row) => !row.removed && row.price.trim() !== '') ?? rows.find((row) => !row.removed)
+  return { price: first?.price ?? '', compareAt: first?.compareAt ?? '', stock: first?.stock ?? '' }
+}
+
+/** Items on sale already priced differently — then the full list opens by itself. */
+function rowsDiffer(rows: VariantDraft[]): boolean {
+  const offered = rows.filter((row) => !row.removed)
+  const first = offered[0]
+  return (
+    first !== undefined &&
+    offered.some(
+      (row) => row.price !== first.price || row.stock !== first.stock || row.compareAt !== first.compareAt,
+    )
+  )
+}
+
+/** Only the shared numbers the seller has typed — an empty box never wipes a row. */
+function filledOnly(same: SameFields): Partial<VariantDraft> {
+  const patch: Partial<VariantDraft> = {}
+  if (same.price.trim()) patch.price = same.price
+  if (same.compareAt.trim()) patch.compareAt = same.compareAt
+  if (same.stock.trim()) patch.stock = same.stock
+  return patch
 }
 
 /** "colour" → "Colour", for screen names built from an option name. */

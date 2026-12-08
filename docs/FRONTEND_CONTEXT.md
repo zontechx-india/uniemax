@@ -2682,7 +2682,7 @@ is never shown a pickup-address item.
   or weight typed into the name ("…saree, pink", "rice 5kg" —
   `choicesHelp.findNameHint`) gets a note with one-tap **Take "pink" out**
   (also answers "Yes") or **No, keep the name**. The one-or-many answer is
-  **required** ("Tap “Just one” or “Many options” first.") — step 3 builds on
+  **required** ("Tap “Only one kind” or “Many colours or sizes” first.") — step 3 builds on
   it and never asks again; the name note never blocks. Both are asked only
   while the product is unpriced and has no options; Continue creates the product as a **draft** on the
   server, so every later step saves on Continue and "Finish later" always
@@ -2691,16 +2691,16 @@ is never shown a pickup-address item.
   **No photo yet** notice says the product stays hidden until it has one,
   and the button reads **Add photo later** in the plain secondary style, so
   skipping is never mistaken for the normal path) · **3 Price & stock**
-  (a **One or many options?** section with the same two `VersionCard` pictures
-  as step 1 — **Just one** / **Many options** — and one line "Colours or
+  (a **Different colours or sizes?** section with the same two `VersionCard` pictures
+  as step 1 — **Only one kind** / **Many colours or sizes** — and one line "Colours or
   sizes go in this one product". It is asked only while unanswered: once
   step 1 (or a saved price / options) answered it, step 3 shows one line
-  "✓ Many options" with **Change**. On a **new unpriced** product
+  "✓ Many colours or sizes" with **Change**. On a **new unpriced** product
   **neither is pre-selected** unless step 1 answered — a pre-selected "No"
   was tapped straight past. Until one is picked, `ChoicesPreview` draws what
   a customer sees: the seller's own cover photo and name with a choice row
   from the category's option templates (`exampleChoice` — Colour first), and
-  Continue asks the seller to pick. **Just one** = a **Price & stock** section:
+  Continue asks the seller to pick. **Only one kind** = a **Price & stock** section:
   Selling price (₹) · MRP (₹, optional) side by side, the
   platform-fee note (`PlatformFeeNote`: "Platform fee n% · You get ₹x" and the
   online-payment-fee line, each with an icon), then **Stock — how many you
@@ -2708,12 +2708,43 @@ is never shown a pickup-address item.
   typed), and **+ More (product code)** that reveals the optional code
   (open already when the product has one). Stock starts
   **empty** on a never-priced draft and is required — a prefilled 0 used to
-  be saved untouched and the product went live sold out; **Many options**
+  be saved untouched and the product went live sold out; **Many colours or sizes**
   (its picture card names the category's example values) = up to THREE screens inside one `PricingStep` (state survives between
   them; a "1 Options · 2 Colour photos · 3 Price & stock" strip — the same
   names as the header, wrapping rather than cut off — shows where you are):
-  **Options** — the category's **suggested options** as one-tap 36px chips
-  ("Tap what customers choose") and the `OptionTypesEditor`; Continue
+  **Options** — when the category has a Colour or a Size option template
+  (or the product already has one), plain **Colours** and **Sizes** sections
+  come first (`wizard/ColoursAndSizes.tsx`; names matched by
+  `productColours.isColourName` / `isSizeName`). **Colours**: with 2+ photos
+  the main button is **Tap your photos to add colours**, which opens
+  `wizard/ColoursFromPhotos.tsx` — **"What colour is this?"**, one photo at a
+  time ("Photo 2 of 6"), each answer one full-width row: the photo's current
+  answer, our guess ("Looks like this" — `productColours.guessColour` reads
+  the middle of the smallest sized copy on a canvas and picks the nearest of
+  `PRODUCT_COLOURS`; any failure is no guess), then colours already used
+  ("Same as photo 1"), **Another colour** (a two-column list of named dots and
+  a box for any other name, e.g. "Rani pink") and **Skip — this photo is for
+  every colour**. The next photo opens by itself; **Previous photo** goes
+  back. It ends on **Your colours** (each colour with its photo count and
+  thumbnails, "Every colour" for skipped ones) with **Check again** (walks
+  the photos again, answers kept) and **Use these**. The answers become the
+  Colour option (made first in the list, so prices group by colour; a
+  value's key is kept when its name stays) with each colour's photos in
+  photo order as its list (max 10), "Same photos for all" off — and the
+  **Colour photos** screen is then skipped while every colour has photos.
+  "No photo of each colour? Tap colour names" (or fewer than 2 photos) shows
+  tap-on / tap-off chips of the category's colours (nothing pre-picked; a
+  chosen chip is solid ink with a tick) and an **Another colour** box.
+  **Sizes**: the category's sizes as the same chips (kept in chip order),
+  and an **Another size** box: several sizes typed into it ("L XL 2XL",
+  "S, M, L"; `readSizes`, XXL ↔ 2XL matched to the chip spelling) asks *"Is
+  this 3 sizes: L, XL, XXL?"* — **Yes, 3 sizes** / **No, it's one size**
+  ("Free size upto 44" is one size). Any other option (Weight, Fabric) and
+  linked products stay in the `OptionTypesEditor`, behind **+ Other
+  choices, like weight** until used; the editor is given only those options
+  and hands them back merged. A category with neither template keeps the
+  old screen: the **suggested options** as one-tap 36px chips ("Tap what
+  customers choose") and the editor. Continue
   checks every option is named and has values, then **Colour photos**
   (`wizard/VariantPhotos.tsx`) — only when a choice changes how the product
   LOOKS (`photoChoiceFor`: Colour / Shade / Design / Pattern / Print / Style /
@@ -2748,7 +2779,13 @@ is never shown a pickup-address item.
   counts); Continue outlines the first value without one and says it can be
   added — or the switch turned on. On a phone the preview
   swatches are one sideways-scrolling row and the step strip drops its
-  number circles under 360px. Then **Prices** — the
+  number circles under 360px. Then **Prices** — first **one set of numbers
+  for every item**: Selling price · MRP (optional) · the fee note · **Stock —
+  how many of each** (`Stepper`), and a **Different price or stock for some**
+  switch, off unless the saved items already differ. While it is off, Save
+  writes those numbers to every item on sale (checked like the single
+  fields); turning it on copies them into the list below, turning it off
+  takes the first item's numbers. With it on: the
   `VariantMatrix` (a blank stock counts as 0, but ALL blank is refused —
   `draftToInput` asks for counts and points at "Same price for all…"), whose
   bulk tools live in ONE sheet, **Same for all**: Price · Stock · MRP
@@ -3904,7 +3941,10 @@ frontend/
     │           │   │   ├── BasicsStep.tsx       # Name + "more than one colour?" + category → creates the draft
     │           │   │   ├── CategoryPick.tsx     # ① Main category chips → ② grouped sub-category cards
     │           │   │   ├── PhotosStep.tsx       # Media Board on the draft
-    │           │   │   ├── PricingStep.tsx      # One version / choices → Choices → Photos (looks only) → Prices
+    │           │   │   ├── PricingStep.tsx      # One version / choices → Choices → Photos (looks only) → Prices (same for all, or each)
+    │           │   │   ├── ColoursAndSizes.tsx  # Colours (from photos, or tap names) and Sizes (chips + "L XL 2XL → 3 sizes?") sections
+    │           │   │   ├── ColoursFromPhotos.tsx # "What colour is this?": one photo at a time, then "Your colours"
+    │           │   │   ├── productColours.ts    # Named product colours, colour guess from a photo, size splitting
     │           │   │   ├── VariantPhotos.tsx    # Photos per colour: By colour / By photo, numbered tick sheet, same-for-all switch
     │           │   │   ├── choicesHelp.tsx      # Colour/weight-in-name hint, category example, ChoicesPreview
     │           │   │   ├── DetailsStep.tsx      # Description + suggested spec rows
