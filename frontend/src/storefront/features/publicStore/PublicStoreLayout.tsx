@@ -125,21 +125,30 @@ export function PublicStoreLayout() {
         style={storeVars(draftTheme ?? store.theme)}
         {...(isBuilderPreview() ? { 'data-builder-preview': '' } : {})}
       >
-        {/* The draft banner is management chrome, and inside the builder the
-            seller is already looking at the publish control — so the preview
-            frame leaves it out rather than stealing a strip of the page. */}
-        {!store.isPublished && !isBuilderPreview() && (
-          <DraftPreviewBanner storeSlug={store.slug} />
-        )}
-        <StoreHeader store={store} skin={SKIN} />
-        {/* Truly full-bleed: each page brings its own container, so the
-            homepage can render edge-to-edge section bands while the inner
-            pages keep the standard padded column (`StorePageShell`). */}
-        <main className="flex-1">
-          <Outlet />
-        </main>
-        <StoreFooter store={store} skin={SKIN} />
-        {!onProductPage && <BackToTop />}
+        {/* TRIAL (Dec 2026): the product page wears the `theme-crimson`
+            palette + Poppins/Manrope (index.css). It sits on an inner div
+            because the inline storeVars() above would beat a class here. */}
+        <div
+          className={
+            onProductPage ? 'theme-crimson flex flex-1 flex-col' : 'contents'
+          }
+        >
+          {/* The draft banner is management chrome, and inside the builder the
+              seller is already looking at the publish control — so the preview
+              frame leaves it out rather than stealing a strip of the page. */}
+          {!store.isPublished && !isBuilderPreview() && (
+            <DraftPreviewBanner storeSlug={store.slug} />
+          )}
+          <StoreHeader store={store} skin={SKIN} />
+          {/* Truly full-bleed: each page brings its own container, so the
+              homepage can render edge-to-edge section bands while the inner
+              pages keep the standard padded column (`StorePageShell`). */}
+          <main className="flex-1">
+            <Outlet />
+          </main>
+          <StoreFooter store={store} skin={SKIN} />
+          {!onProductPage && <BackToTop />}
+        </div>
       </div>
     </Ctx.Provider>
   )
