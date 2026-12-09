@@ -25,7 +25,7 @@ import { MediaImg } from '../../../shared/media/MediaImg'
 import { ToastHost } from './ui/Toast'
 import { supplierStatusPill, useDropshipRole } from '../../../packages/dropship'
 import { SellerInstallPrompt } from '../../features/install/InstallAppSheet'
-import { useCrimsonTheme } from '../../../shared/theme/useCrimsonTheme'
+import { useSellerFonts } from '../../../shared/theme/useSellerFonts'
 
 /** The phone strip's status colours (full class names, so Tailwind keeps them). */
 const STRIP_TONE = {
@@ -69,8 +69,8 @@ export function StoreManageLayout() {
   usePrivatePageTitle('Manage', store?.name)
   // Owner by default; the admin console wraps these routes to say otherwise.
   const scope = useStoreManageScope()
-  // TRIAL: the shop workspace wears the red / black palette (owner only).
-  useCrimsonTheme(scope.mode === 'owner')
+  // TRIAL: the shop workspace uses Poppins + Manrope (owner only).
+  useSellerFonts(scope.mode === 'owner')
   // A supply-only store (made when its owner joined as a supplier) has no
   // storefront: nothing to publish or share.
   const supplier = useDropshipRole(scope.mode === 'owner' ? storeSlug : null)?.supplier ?? null
