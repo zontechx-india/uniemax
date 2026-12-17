@@ -103,11 +103,15 @@ export async function getOrderReceipt(request: FastifyRequest, reply: FastifyRep
   return sendPdf(reply, await orderReceiptPdf({ id: orderId, storeSlug: slug }, "public"));
 }
 
-/** The seller's copy of the receipt — full phone and address. 409 until delivered. */
+/**
+ * The seller's copy — full phone and address — at any stage ("Print bill" to put
+ * in the parcel): a receipt when paid, a bill with payment due before cash on
+ * delivery is collected. 409 for a cancelled order.
+ */
 export async function getStoreOrderReceipt(request: FastifyRequest, reply: FastifyReply) {
   const { id, orderId } = sellerOrderParamSchema.parse(request.params);
   const store = await getMyStore(storeActor(request), id);
-  return sendPdf(reply, await orderReceiptPdf({ id: orderId, storeId: store.id }, "full"));
+  return sendPdf(reply, await orderReceiptPdf({ id: orderId, storeId: store.id }, "full", { anyStage: true }));
 }
 
 export async function getStoreOrder(request: FastifyRequest) {

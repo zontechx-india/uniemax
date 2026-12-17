@@ -1009,8 +1009,12 @@ and their WhatsApp text says the order "is waiting for payment" instead of
   this order's Transactions row: bill, paid by, platform / gateway fee, You
   get, the settled-or-not pill and sentence, "See all transactions"; reloads
   when status or payment changes; wording shared with the Transactions page
-  in `orders/settlementMeta.ts`); once delivered, **Download receipt (PDF)**
-  under it (`features/stores/ReceiptButton.tsx`, the seller's full copy); and a
+  in `orders/settlementMeta.ts`); above it, on every order not cancelled,
+  **Print bill** + a download icon (`features/stores/OrderBillButtons.tsx`,
+  the seller's full copy, to put in the parcel — a receipt once paid, a bill
+  with "Payment due" for cash on delivery; the PDF is fetched when the page
+  opens; a computer prints it from a hidden frame, a phone opens the share
+  sheet); and a
   **timeline stepper** (Order placed → Confirmed → Packed → Sent →
   Delivered, ticked with times; pickup shows "Picked up" and skips Sent; a
   cancelled order shows the stages it reached + Cancelled). The **status

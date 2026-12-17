@@ -668,3 +668,14 @@ export function DownloadIcon({ className }: { className?: string }) {
     </Svg>
   )
 }
+
+/** A printer with a sheet — print a document. */
+export function PrinterIcon({ className }: { className?: string }) {
+  return (
+    <Svg className={className}>
+      <path d="M7 8.5V3.5h10v5" />
+      <path d="M7 17H5.5A2 2 0 0 1 3.5 15v-4.5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2H17" />
+      <rect x="7" y="13.5" width="10" height="7" rx="1" />
+    </Svg>
+  )
+}

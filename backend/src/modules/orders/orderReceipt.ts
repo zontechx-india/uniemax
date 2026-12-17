@@ -14,6 +14,12 @@ import { OFFLINE_MODE_LABEL, maskPhone, pdfShop, spacedPhone } from "../bills/pd
  * and Meta fetches it for WhatsApp): phone masked, street address left out —
  * the same rule as the public order page. "full" (the seller, the customer's own
  * email) shows everything.
+ *
+ * `anyStage` (the seller's "Print bill", to put in the parcel) also draws it
+ * BEFORE delivery, for any order the seller can see that is not cancelled:
+ * a paid order (online, already-paid) is still a "Receipt"; an unpaid one
+ * (cash on delivery / at pickup) is a "Bill" with "Payment due", so a parcel
+ * never says "Paid" before the courier collects the cash.
  */
 
 const orderSelect = {
@@ -33,6 +39,7 @@ const orderSelect = {
   discount: true,
   total: true,
   paymentMethod: true,
+  paymentStatus: true,
   paymentRef: true,
   offlineMode: true,
   paidByName: true,
@@ -53,17 +60,25 @@ export const publicReceiptUrl = (storeSlug: string, orderId: string) =>
   publicWebUrl ? `${publicWebUrl}/api/v1/public/stores/${storeSlug}/orders/${orderId}/receipt` : null;
 
 export const receiptFileName = (orderNumber: string) => `Receipt-${orderNumber}.pdf`;
+const billFileName = (orderNumber: string) => `Bill-${orderNumber}.pdf`;
 
 /** The receipt for one order: `where` scopes it (the store's own, or the public link's slug). */
 export async function orderReceiptPdf(
   where: { id: string; storeId?: string; storeSlug?: string },
   audience: "full" | "public",
+  opts: { anyStage?: boolean } = {},
 ): Promise<{ fileName: string; bytes: Buffer }> {
   const order = await prisma.order.findFirst({ where, select: orderSelect });
   if (!order || !order.storeId) throw HttpError.notFound("Order not found");
-  if (order.status !== "DELIVERED") {
-    throw HttpError.conflict("The receipt is ready once the order is delivered.");
+  const delivered = order.status === "DELIVERED";
+  if (!delivered) {
+    if (!opts.anyStage) throw HttpError.conflict("The receipt is ready once the order is delivered.");
+    if (order.status === "CANCELLED" || order.status === "AWAITING_PAYMENT") {
+      throw HttpError.conflict("A cancelled or unpaid online order has no bill.");
+    }
   }
+  // Delivered → always a receipt (as before). Before delivery → a receipt only when paid.
+  const paid = delivered || order.paymentStatus === "PAID";
   const shop = await pdfShop(order.storeId);
   const pub = audience === "public";
   const phone = (p: string) => (pub ? maskPhone(p) : spacedPhone(p));
@@ -71,7 +86,13 @@ export async function orderReceiptPdf(
   const when = formatDate(order.deliveredAt ?? order.placedAt);
 
   const payment: string[] = [];
-  if (order.paymentMethod === "COD") {
+  if (!paid) {
+    payment.push(
+      order.paymentMethod === "COD"
+        ? `Cash ${pickup ? "at pickup" : "on delivery"} — please pay the amount due ${pickup ? "when you collect the order" : "when the parcel arrives"}`
+        : "Payment not received yet",
+    );
+  } else if (order.paymentMethod === "COD") {
     payment.push(`Paid in cash ${pickup ? "at pickup" : "on delivery"} on ${when}`);
   } else if (order.paymentMethod === "OFFLINE") {
     payment.push(`Paid to ${shop.name} by ${OFFLINE_MODE_LABEL[order.offlineMode ?? ""] ?? "a direct payment"}`);
@@ -83,7 +104,7 @@ export async function orderReceiptPdf(
   if (order.paidByName) payment.push(`Paid by ${order.paidByName}`);
 
   const data: BillPdfData = {
-    kind: "RECEIPT",
+    kind: paid ? "RECEIPT" : "BILL",
     number: order.orderNumber,
     orderNumber: null,
     issuedAt: order.deliveredAt ?? order.placedAt,
@@ -94,9 +115,9 @@ export async function orderReceiptPdf(
       phone: order.customerPhone ? phone(order.customerPhone) : "",
     },
     handover: pickup
-      ? { label: "Store pickup", lines: [`Collected from ${shop.name}`] }
+      ? { label: "Store pickup", lines: [`${delivered ? "Collected" : "To collect"} from ${shop.name}`] }
       : {
-          label: "Delivered to",
+          label: delivered ? "Delivered to" : "Ship to",
           lines: pub
             ? [`PIN ${order.pincode ?? ""}${order.state ? `, ${order.state}` : ""}`]
             : [order.addressLine ?? "", `${order.state ?? ""} ${order.pincode ?? ""}`.trim()].filter(Boolean),
@@ -118,5 +139,8 @@ export async function orderReceiptPdf(
     note: null,
     viewLink: orderLink(order.storeSlug, order.id),
   };
-  return { fileName: receiptFileName(order.orderNumber), bytes: await renderBillPdf(data) };
+  return {
+    fileName: paid ? receiptFileName(order.orderNumber) : billFileName(order.orderNumber),
+    bytes: await renderBillPdf(data),
+  };
 }

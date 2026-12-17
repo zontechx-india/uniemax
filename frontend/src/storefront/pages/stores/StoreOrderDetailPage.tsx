@@ -37,7 +37,7 @@ import { MediaImg } from '../../../shared/media/MediaImg'
 import { AddressDialog } from './orders/AddressDialog'
 import { DeliveredDialog } from './orders/DeliveredDialog'
 import { MoneyCard } from './orders/MoneyCard'
-import { ReceiptButton } from '../../features/stores/ReceiptButton'
+import { OrderBillButtons } from '../../features/stores/OrderBillButtons'
 import type { PickedPhoto } from './orders/DeliveredDialog'
 import { ParcelCard } from './orders/ParcelCard'
 import { ShipDialog } from './orders/ShipDialog'
@@ -685,17 +685,23 @@ export function StoreOrderDetailPage() {
             </div>
 
             <div className="space-y-4">
+              {/* Print bill — to put in the parcel; a receipt once paid (server: orders/orderReceipt.ts) */}
+              {order.status !== 'CANCELLED' && order.status !== 'AWAITING_PAYMENT' && (
+                <OrderBillButtons
+                  storeId={store.id}
+                  orderId={order.id}
+                  orderNumber={order.orderNumber}
+                  paid={order.status === 'DELIVERED' || order.paymentStatus === 'PAID'}
+                  version={`${order.status}:${order.paymentStatus}`}
+                />
+              )}
+
               {/* Money — bill, how paid, fee, what the seller gets, settled or not */}
               <MoneyCard
                 storeId={store.id}
                 orderId={order.id}
                 version={`${order.status}:${order.paymentStatus}`}
               />
-
-              {/* The receipt PDF the customer was sent on delivery — the seller's full copy */}
-              {order.status === 'DELIVERED' && (
-                <ReceiptButton url={`/api/v1/stores/${store.id}/orders/${order.id}/receipt`} orderNumber={order.orderNumber} />
-              )}
 
               {/* Timeline */}
               <PanelCard title="What has happened">

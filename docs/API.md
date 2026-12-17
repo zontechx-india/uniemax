@@ -467,9 +467,13 @@ as order placement below, incl. the lifecycle stamps and its parcels —
 `shipments[]` with the proof-of-delivery photo, see **Parcels** below).
 `404` if not this store's.
 
-**`GET /api/v1/stores/:id/orders/:orderId/receipt`** — the order receipt PDF, the
-seller's full copy (phone + street address). `409` until the order is `DELIVERED`.
-`application/pdf`, `attachment; filename="Receipt-{orderNumber}.pdf"`, `no-store`,
+**`GET /api/v1/stores/:id/orders/:orderId/receipt`** — the order's bill / receipt PDF,
+the seller's full copy (phone + street address), at **any stage** ("Print bill", to put
+in the parcel). Delivered or paid (`paymentStatus` PAID) → a **Receipt** ("Paid");
+not yet paid (cash on delivery / at pickup) → a **Bill** ("Payment due", "Ship to").
+`409` for a `CANCELLED` or `AWAITING_PAYMENT` order.
+`application/pdf`, `attachment; filename="Receipt-{orderNumber}.pdf"` (or
+`"Bill-{orderNumber}.pdf"` when unpaid), `no-store`,
 `noindex`. Drawn by `orders/orderReceipt.ts` with the seller-bill renderer
 ([bills §5.8](./bills/README.md)).
 
