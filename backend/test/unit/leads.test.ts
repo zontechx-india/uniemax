@@ -1,5 +1,5 @@
 // Unit tests for seller leads' pure rules (modules/leads/leads.rules.ts):
-// cart lead windows and grouping, unpaid-checkout picking, the date filter.
+// cart lead windows and grouping, who sees cart contacts, unpaid-checkout picking, the date filter.
 // No server, no database: `npm run test:unit`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,6 +11,7 @@ import {
   leadRange,
   paymentLeadState,
   pickPaymentLeads,
+  showsCartContact,
   type CartLineFact,
 } from "../../src/modules/leads/leads.rules.js";
 
@@ -97,4 +98,10 @@ test("payment lead state", () => {
   assert.equal(paymentLeadState({ status: "AWAITING_PAYMENT", paymentStatus: "PENDING" }), "PAYING");
   assert.equal(paymentLeadState({ status: "AWAITING_PAYMENT", paymentStatus: "FAILED" }), "FAILED");
   assert.equal(paymentLeadState({ status: "CANCELLED", paymentStatus: "PENDING" }), "EXPIRED");
+});
+
+test("cart contact details: only In cart now, only when the store may see them", () => {
+  assert.equal(showsCartContact("ACTIVE", true), true);
+  assert.equal(showsCartContact("ABANDONED", true), false);
+  assert.equal(showsCartContact("ACTIVE", false), false);
 });

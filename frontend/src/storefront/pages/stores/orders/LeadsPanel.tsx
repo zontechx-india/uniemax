@@ -8,7 +8,7 @@ import { ErrorNote } from '../../../../shared/ui/form'
 import { storeLeadsApi } from '../../../features/stores/storesApi'
 import type { CartLead, LeadItem, LeadKind, PaymentLead, StoreLeads } from '../../../features/stores/storesApi'
 import { useManagedStore } from '../../../features/stores/useManagedStore'
-import { BoxIcon, CartIcon, ChatIcon, PhoneCallIcon } from '../../../layout/icons'
+import { BoxIcon, CartIcon, ChatIcon, MailIcon, PhoneCallIcon } from '../../../layout/icons'
 import { formatOrderDate, timeAgo, whatsAppNumber } from '../orderMeta'
 import { EmptyState } from '../ui/EmptyState'
 import { StatusPill } from '../ui/StatusPill'
@@ -25,7 +25,8 @@ import { money } from './settlementMeta'
  *                 shopper gave this shop their name and phone, so the seller
  *                 can call or WhatsApp them (last 7 days)
  *   In cart now   signed-in shoppers with this shop's items in their cart,
- *                 active in the last 24 hours — anonymous
+ *                 active in the last 24 hours — with their name, phone and
+ *                 email, so the seller can Call / WhatsApp / Email them
  *   Left in cart  the same, inactive 1 to 30 days — anonymous
  *
  * Dense, in the Transactions page's pattern. The product photos are the one
@@ -45,7 +46,7 @@ const KINDS: { key: LeadKind; label: string; about: string }[] = [
   {
     key: 'ACTIVE',
     label: 'In cart now',
-    about: 'Signed-in shoppers with your items in their cart in the last 24 hours. Their name and phone stay private.',
+    about: 'Signed-in shoppers with your items in their cart in the last 24 hours. You can call, WhatsApp or email them.',
   },
   {
     key: 'ABANDONED',
@@ -213,7 +214,7 @@ export function LeadsPanel() {
                 {row.kind === 'PAYMENT_PENDING' ? (
                   <PaymentLeadRow lead={row} storeName={store.name} now={now} />
                 ) : (
-                  <CartLeadRow lead={row} />
+                  <CartLeadRow lead={row} storeName={store.name} />
                 )}
               </li>
             ))}
@@ -289,18 +290,64 @@ function PaymentLeadRow({ lead, storeName, now }: { lead: PaymentLead; storeName
   )
 }
 
-/** A cart: anonymous — value, when active, what is in it. */
-function CartLeadRow({ lead }: { lead: CartLead }) {
+/**
+ * A cart: who (In cart now only), value, when active, what is in it. With a
+ * phone: Call / WhatsApp; with an email: Email. "Left in cart" has no
+ * contact (`customer` null) and reads "A shopper".
+ */
+function CartLeadRow({ lead, storeName }: { lead: CartLead; storeName: string }) {
+  const name = lead.customer?.name ?? null
+  const phone = lead.customer?.phone ?? null
+  const email = lead.customer?.email ?? null
+  const message = `Hello${name ? ` ${name}` : ''}, this is ${storeName}. I saw you have some of our items in your cart. Can I help you order them?`
+  const contacts = [phone, phone, email].filter(Boolean).length
   return (
     <div className="px-4 py-3">
       <div className="flex items-baseline justify-between gap-3">
-        <p className="min-w-0 truncate text-sm font-semibold text-fg">A shopper</p>
+        <p className="min-w-0 truncate text-sm font-semibold text-fg">{name ?? (lead.customer ? 'Customer' : 'A shopper')}</p>
         <p className="shrink-0 font-figure text-sm font-semibold tabular-nums text-fg">{money(lead.value)}</p>
       </div>
       <p className="mt-0.5 truncate text-hint text-muted">
         Active {timeAgo(lead.at).toLowerCase()} · first added {formatOrderDate(lead.addedAt)}
       </p>
+      {(phone || email) && (
+        <p className="mt-1 min-w-0 truncate text-hint text-fg">
+          {phone && <span className="font-figure tabular-nums">{phone}</span>}
+          {phone && email && <span className="text-muted"> · </span>}
+          {email && <span>{email}</span>}
+        </p>
+      )}
       <Items items={lead.items} />
+      {contacts > 0 && (
+        <div className={`mt-2.5 grid gap-2 sm:flex ${contacts === 1 ? 'grid-cols-1' : contacts === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+          {phone && (
+            <a href={`tel:${phone}`} className={buttonClass({ variant: 'secondary', size: 'sm' })}>
+              <PhoneCallIcon className="h-4 w-4" />
+              Call
+            </a>
+          )}
+          {phone && (
+            <a
+              href={`https://wa.me/${whatsAppNumber(phone)}?text=${encodeURIComponent(message)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonClass({ variant: 'secondary', size: 'sm' })}
+            >
+              <ChatIcon className="h-4 w-4" />
+              WhatsApp
+            </a>
+          )}
+          {email && (
+            <a
+              href={`mailto:${email}?subject=${encodeURIComponent(`Your cart at ${storeName}`)}&body=${encodeURIComponent(message)}`}
+              className={buttonClass({ variant: 'secondary', size: 'sm' })}
+            >
+              <MailIcon className="h-4 w-4" />
+              Email
+            </a>
+          )}
+        </div>
+      )}
     </div>
   )
 }

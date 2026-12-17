@@ -612,8 +612,10 @@ was applied (`null` for ACTIVE).
 - `ACTIVE` / `ABANDONED` — ACTIVE cart lines of this store, one lead per cart,
   last activity ≤ 24 h / 1–30 days (ABANDONED: last activity inside the date
   range). The store owner's own cart and blocked
-  customers are left out. **Anonymous:** no name, phone or customer id; `id`
-  is the cart's id. `value` counts only lines buyable now, at today's price.
+  customers are left out. `id` is the cart's id (never the customer id).
+  `customer` = `{ name, phone, email }` (each may be null) on **ACTIVE** only,
+  when `canSeeCartContacts` allows it (every store today; later a
+  subscription plan); `null` on ABANDONED — those stay anonymous. `value` counts only lines buyable now, at today's price.
 
 ```jsonc
 {
@@ -625,6 +627,7 @@ was applied (`null` for ACTIVE).
       "customerName", "customerPhone", "canContact": true, "amount": "1350.00", "quantity": 3,
       "items": [ { "name", "variantName", "quantity", "imageUrl" } ] },
     { "kind": "ACTIVE", "id": "<cartId>", "at": "<last activity>", "addedAt",
+      "customer": { "name", "phone", "email" } | null,   // ACTIVE only; null on ABANDONED
       "value": "900.00", "quantity": 2,
       "items": [ { "name", "variantName", "quantity", "imageUrl", "available": true } ] }
   ],

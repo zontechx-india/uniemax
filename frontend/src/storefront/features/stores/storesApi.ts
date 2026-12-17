@@ -1558,11 +1558,13 @@ export interface PaymentLead {
   items: LeadItem[]
 }
 
-/** A signed-in shopper's cart — anonymous: no name, phone or customer id. */
+/** A signed-in shopper's cart. Never the customer id. */
 export interface CartLead {
   kind: 'ACTIVE' | 'ABANDONED'
   /** The cart's id (opaque). */
   id: string
+  /** Who it is — "In cart now" only; null on "Left in cart". */
+  customer: { name: string | null; phone: string | null; email: string | null } | null
   /** Last activity. */
   at: string
   addedAt: string

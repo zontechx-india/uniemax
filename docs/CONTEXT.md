@@ -213,11 +213,13 @@ A single account can own multiple stores and switch between them.
   shopper gave the shop their name and phone at checkout, so the seller
   can call or WhatsApp them in the first 7 days), **In cart now** (signed-in
   shoppers with the shop's items in their cart, active in the last 24
-  hours) and **Left in cart** (the same, 1 to 30 days). A **date filter**
+  hours, shown with their name, phone and email so the seller can call,
+  WhatsApp or email them) and **Left in cart** (the same, 1 to 30 days). A **date filter**
   on Not paid (Today · 7 / 30 / 90 days · 12 months · custom; default 7
-  days) and Left in cart (7 / 30 days · custom, within 30 days). Cart leads are
-  **anonymous** — no name or phone — because the shopper never shared
-  them with the shop. Guest carts live only in the browser and never
+  days) and Left in cart (7 / 30 days · custom, within 30 days). **Left in cart**
+  leads stay **anonymous** — no name or phone. Every seller sees In cart
+  now's contacts today; later this moves into a subscription plan (one
+  server switch, `canSeeCartContacts`). Guest carts live only in the browser and never
   show. Not built yet: a UnieMax-sent "you left items in your cart"
   reminder the seller can trigger (Phase 2).
 - **Store Builder** — the one place a seller designs their shop, replacing the

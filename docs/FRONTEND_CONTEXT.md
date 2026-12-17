@@ -958,9 +958,13 @@ default leaves it out); switching kind clears it. Presets start at local
 midnight. A filtered empty list reads "Nothing in these dates". Then a
 one-line explanation, then dense
 rows: name or "A shopper", amount, order number / last activity, a status
-pill (+ phone for unpaid checkouts), up to three 36px product photos and the
-item names (unbuyable ones struck through), and **Call** / **WhatsApp** on
-unpaid-checkout rows only, and only while the API's `canContact` is true
+pill (+ phone for unpaid checkouts; phone · email for In cart now), up to
+three 36px product photos and the item names (unbuyable ones struck
+through). **In cart now** rows (the API's `customer`) show the shopper's
+name ("Customer" when they have none) and **Call** / **WhatsApp** (with a
+phone) and **Email** (a `mailto:` with a short message; with an email);
+Left in cart rows read "A shopper" with no buttons. On unpaid checkouts
+**Call** / **WhatsApp** show only while the API's `canContact` is true
 (first 7 days) — older rows say "Over 7 days old, so Call and WhatsApp are
 off." An unpaid checkout's pill comes from `closesAt`
 (the API's payment window end), not from a guess that the shopper is still

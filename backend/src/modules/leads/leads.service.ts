@@ -13,6 +13,7 @@ import {
   leadRange,
   paymentLeadState,
   pickPaymentLeads,
+  showsCartContact,
   type CartLead,
   type LeadRange,
 } from "./leads.rules.js";
@@ -20,8 +21,8 @@ import type { LeadListQuery } from "./leads.schema.js";
 
 /**
  * Leads (docs/API.md → Seller leads): people who nearly bought from a store.
- * Read-only. Cart leads never carry the shopper's name, phone or id — see
- * leads.rules.ts.
+ * Read-only. "In cart now" leads carry the shopper's name, phone and email;
+ * "Left in cart" stays anonymous — see leads.rules.ts.
  *
  * Volumes per store are small (unpaid checkouts in the chosen dates — at most
  * a year — and a month of carts), so both kinds are read whole (capped) and
@@ -111,7 +112,26 @@ async function paymentLeads(storeId: string, range: LeadRange, now: Date) {
 // Carts
 // ---------------------------------------------------------------------------
 
-async function cartLeads(storeId: string, now: Date): Promise<CartLead[]> {
+/** A cart owner's contact details, as the seller may see them. */
+export interface CartContact {
+  name: string | null;
+  phone: string | null;
+  email: string | null;
+}
+
+/**
+ * May this store see who has its items in their cart? Every store today.
+ * When subscriptions land, check the store's plan here — the one place the
+ * contact details are let out.
+ */
+async function canSeeCartContacts(_storeId: string): Promise<boolean> {
+  return true;
+}
+
+async function cartLeads(
+  storeId: string,
+  now: Date,
+): Promise<{ leads: CartLead[]; contacts: Map<string, CartContact> }> {
   const store = await prisma.store.findUnique({ where: { id: storeId }, select: { ownerId: true } });
   const lines = await prisma.cartLine.findMany({
     where: {
@@ -128,6 +148,7 @@ async function cartLeads(storeId: string, now: Date): Promise<CartLead[]> {
     take: MAX_CART_LINES,
     select: {
       cartId: true,
+      cart: { select: { customer: { select: { name: true, phone: true, email: true } } } },
       quantity: true,
       createdAt: true,
       updatedAt: true,
@@ -160,7 +181,11 @@ async function cartLeads(storeId: string, now: Date): Promise<CartLead[]> {
         ).map((p) => p.id)
       : [],
   );
-  return groupCartLeads(
+  const contacts = new Map<string, CartContact>();
+  for (const line of lines) {
+    if (!contacts.has(line.cartId)) contacts.set(line.cartId, line.cart.customer);
+  }
+  const leads = groupCartLeads(
     lines.map((line) => {
       const buyable = visible.has(line.product.id) && line.variant.isActive && line.variant.stockQuantity > 0;
       return {
@@ -176,13 +201,16 @@ async function cartLeads(storeId: string, now: Date): Promise<CartLead[]> {
     }),
     now,
   );
+  return { leads, contacts };
 }
 
-function shapeCartLead(lead: CartLead) {
+function shapeCartLead(lead: CartLead, contact: CartContact | null) {
   return {
     kind: lead.kind,
     /** The cart's id — opaque; never the customer's. */
     id: lead.cartId,
+    /** The shopper's name / phone / email — ACTIVE only (showsCartContact), else null. */
+    customer: contact,
     at: lead.lastActiveAt,
     addedAt: lead.addedAt,
     value: paiseToAmount(lead.valuePaise),
@@ -209,10 +237,16 @@ export async function listLeads(storeId: string, query: LeadListQuery, now = new
     leadRange(kind, query.kind === kind ? query : {}, now)!;
   const paymentRange = rangeFor("PAYMENT_PENDING");
   const cartRange = rangeFor("ABANDONED");
-  const [payments, carts] = await Promise.all([
+  const [payments, { leads: carts, contacts }, contactsAllowed] = await Promise.all([
     paymentLeads(storeId, paymentRange, now),
     cartLeads(storeId, now),
+    canSeeCartContacts(storeId),
   ]);
+  const shapeCart = (lead: CartLead) =>
+    shapeCartLead(
+      lead,
+      showsCartContact(lead.kind, contactsAllowed) ? (contacts.get(lead.cartId) ?? null) : null,
+    );
   const active = carts.filter((lead) => lead.kind === "ACTIVE");
   // Filtered by last activity — "when they left it".
   const abandoned = carts.filter(
@@ -221,7 +255,7 @@ export async function listLeads(storeId: string, query: LeadListQuery, now = new
   const all =
     query.kind === "PAYMENT_PENDING"
       ? payments
-      : (query.kind === "ACTIVE" ? active : abandoned).map(shapeCartLead);
+      : (query.kind === "ACTIVE" ? active : abandoned).map(shapeCart);
   const start = (query.page - 1) * query.pageSize;
   return {
     counts: { PAYMENT_PENDING: payments.length, ACTIVE: active.length, ABANDONED: abandoned.length },

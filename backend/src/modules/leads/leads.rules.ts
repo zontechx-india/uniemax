@@ -9,8 +9,9 @@
  *                    cart, active in the last 24 hours.
  *   ABANDONED        the same, inactive for 1 to 30 days.
  *
- * Cart leads are ANONYMOUS: the shopper never shared their details with the
- * shop, so no name, phone or customer id leaves the server for them.
+ * ACTIVE cart leads carry the shopper's name, phone and email so the seller
+ * can help them finish the order (`showsCartContact`). ABANDONED carts stay
+ * anonymous. The customer id never leaves the server.
  */
 
 export type LeadKind = "PAYMENT_PENDING" | "ACTIVE" | "ABANDONED";
@@ -67,6 +68,15 @@ export function leadRange(
 /** Is this moment inside the range? */
 export function inRange(at: Date, range: LeadRange): boolean {
   return at >= range.from && (range.to === null || at <= range.to);
+}
+
+/**
+ * Does a cart lead of this kind show the shopper's name, phone and email?
+ * Only "In cart now". `allowed` is the store's own switch (every store today;
+ * later a subscription plan) — see canSeeCartContacts in leads.service.ts.
+ */
+export function showsCartContact(kind: "ACTIVE" | "ABANDONED", allowed: boolean): boolean {
+  return allowed && kind === "ACTIVE";
 }
 
 /** ACTIVE or ABANDONED by the cart's last activity; null = too old to be a lead. */
