@@ -8,7 +8,7 @@ import { downloadFile, pdfBlob, shareOrDownload } from '../bills/billsApi'
 /**
  * "Print bill" on the seller's order page — the PDF the server draws
  * (backend `orders/orderReceipt.ts`, seller copy), to print and put in the
- * parcel. A paid order prints as a receipt; cash on delivery not yet collected
+ * parcel (or hand over, for a pickup order). A paid order prints as a receipt; cash on delivery not yet collected
  * prints as a bill with "Payment due".
  *
  * The PDF is fetched as soon as the page opens (and again when `version` —
@@ -21,6 +21,7 @@ export function OrderBillButtons({
   orderId,
   orderNumber,
   paid,
+  pickup,
   version,
 }: {
   storeId: string
@@ -28,6 +29,8 @@ export function OrderBillButtons({
   orderNumber: string
   /** Paid already → the file is a receipt, else a bill (matches the server). */
   paid: boolean
+  /** The customer collects it — no parcel, so the bill is handed over. */
+  pickup: boolean
   version: string
 }) {
   const url = `/api/v1/stores/${storeId}/orders/${orderId}/receipt`
@@ -83,9 +86,8 @@ export function OrderBillButtons({
         </Button>
       </div>
       <p className="mt-2 text-hint text-muted">
-        {paid
-          ? 'Print it and put it in the parcel. It shows the order as paid.'
-          : 'Print it and put it in the parcel. It shows the amount the customer still has to pay.'}
+        {pickup ? 'Print it and give it to the customer when they collect.' : 'Print it and put it in the parcel.'}{' '}
+        {paid ? 'It shows the order as paid.' : 'It shows the amount the customer still has to pay.'}
       </p>
       {error && (
         <div className="mt-2">

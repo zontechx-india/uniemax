@@ -1015,7 +1015,8 @@ and their WhatsApp text says the order "is waiting for payment" instead of
   when status or payment changes; wording shared with the Transactions page
   in `orders/settlementMeta.ts`); above it, on every order not cancelled,
   **Print bill** + a download icon (`features/stores/OrderBillButtons.tsx`,
-  the seller's full copy, to put in the parcel — a receipt once paid, a bill
+  the seller's full copy, to put in the parcel (a pickup order's hint says
+  hand it over instead) — a receipt once paid, a bill
   with "Payment due" for cash on delivery; the PDF is fetched when the page
   opens; a computer prints it from a hidden frame, a phone opens the share
   sheet); under it, on a delivery order still to send or on the way that the
@@ -1034,7 +1035,9 @@ and their WhatsApp text says the order "is waiting for payment" instead of
   "If undelivered, return to" — no item names or prices. Printing is
   `window.print()`: the page portals its sheets into a `.print-sheets` layer
   on `<body>` with its own `@page` size; `index.css` shows only that layer
-  while printing and keeps backgrounds (`print-color-adjust: exact`); and a
+  while printing and keeps backgrounds (`print-color-adjust: exact`). An
+  active order with no label says why in its place (`noLabelReason`: the
+  customer collects it, or the supplier ships it and prints their label); and a
   **timeline stepper** (Order placed → Confirmed → Packed → Sent →
   Delivered, ticked with times; pickup shows "Picked up" and skips Sent; a
   cancelled order shows the stages it reached + Cancelled). The **status

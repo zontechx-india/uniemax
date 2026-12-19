@@ -41,7 +41,7 @@ import { MoneyCard } from './orders/MoneyCard'
 import { OrderBillButtons } from '../../features/stores/OrderBillButtons'
 import type { PickedPhoto } from './orders/DeliveredDialog'
 import { ParcelCard } from './orders/ParcelCard'
-import { canPrintLabel } from './orders/ShippingLabel'
+import { canPrintLabel, noLabelReason } from './orders/ShippingLabel'
 import { ShipDialog } from './orders/ShipDialog'
 import { SupplierParts } from '../../../packages/dropship'
 import { PanelCard } from './ui/PanelCard'
@@ -694,6 +694,7 @@ export function StoreOrderDetailPage() {
                   orderId={order.id}
                   orderNumber={order.orderNumber}
                   paid={order.status === 'DELIVERED' || order.paymentStatus === 'PAID'}
+                  pickup={order.fulfilment === 'PICKUP'}
                   version={`${order.status}:${order.paymentStatus}`}
                 />
               )}
@@ -710,6 +711,8 @@ export function StoreOrderDetailPage() {
                   </p>
                 </div>
               )}
+              {/* No label here (pickup / supplier ships) — say why instead of leaving a gap */}
+              {noLabelReason(order) && <p className="text-hint text-muted">{noLabelReason(order)}</p>}
 
               {/* Money — bill, how paid, fee, what the seller gets, settled or not */}
               <MoneyCard

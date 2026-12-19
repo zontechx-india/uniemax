@@ -168,3 +168,15 @@ export function canPrintLabel(order: {
     !order.items.some((i) => i.fulfilledBy)
   )
 }
+
+/**
+ * Why an order the seller is still working on has no "Print label" — shown
+ * in its place so nobody hunts for a button that won't appear. Null when the
+ * label is offered, or the order is finished (delivered / cancelled).
+ */
+export function noLabelReason(order: Parameters<typeof canPrintLabel>[0]): string | null {
+  if (canPrintLabel(order)) return null
+  if (!['PENDING', 'CONFIRMED', 'PACKED', 'SHIPPED'].includes(order.status)) return null
+  if (order.fulfilment === 'PICKUP') return 'The customer collects this order, so it needs no shipping label.'
+  return 'Your supplier ships this order, so they print the courier label.'
+}
