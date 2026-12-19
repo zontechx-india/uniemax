@@ -1275,3 +1275,34 @@ textarea:focus-visible {
   font-style: italic;
   font-weight: 500;
 }
+
+/* Print sheets — a page that prints its own layout (the shipping label,
+ * pages/stores/orders/OrderLabelPage.tsx) draws it into a `.print-sheets`
+ * layer on <body>: hidden on screen; while printing it is the only thing
+ * shown, with backgrounds kept (the black COD band must stay black even with
+ * the browser's "Background graphics" off). */
+.print-sheets {
+  display: none;
+}
+@media print {
+  body:has(> .print-sheets) > :not(.print-sheets) {
+    display: none !important;
+  }
+  html:has(.print-sheets),
+  body:has(> .print-sheets) {
+    background: white !important;
+  }
+  .print-sheets {
+    display: block;
+    background: white;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .print-sheet {
+    overflow: hidden;
+    break-after: page;
+  }
+  .print-sheet:last-child {
+    break-after: auto;
+  }
+}

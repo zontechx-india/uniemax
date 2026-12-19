@@ -1018,7 +1018,23 @@ and their WhatsApp text says the order "is waiting for payment" instead of
   the seller's full copy, to put in the parcel — a receipt once paid, a bill
   with "Payment due" for cash on delivery; the PDF is fetched when the page
   opens; a computer prints it from a hidden frame, a phone opens the share
-  sheet); and a
+  sheet); under it, on a delivery order still to send or on the way that the
+  store ships wholly (no supplier lines — `canPrintLabel`), **Print shipping
+  label** → `…/orders/{orderId}/label` (`orders/OrderLabelPage.tsx`): the
+  courier label pasted outside the parcel — a form filled from the order
+  (deliver-to name / phone / address with the delivery answers / state / PIN;
+  courier + tracking from the store's latest parcel; return address from the
+  business profile) that the seller may edit for this print only (nothing is
+  saved; the COD amount is shown, never editable; boxes 1–10 = one label
+  each, "Box 2 of 3"), a live preview scaled from real size, and a size
+  choice remembered in `localStorage` (`uniemax:labelSize`): **A4** (two
+  190 × 136 mm labels per sheet, cut line) or **4 × 6 in** (one per page).
+  The label (`orders/ShippingLabel.tsx`) is black on white: big COD amount
+  (black band) or PREPAID, deliver-to, courier / tracking / weight, note,
+  "If undelivered, return to" — no item names or prices. Printing is
+  `window.print()`: the page portals its sheets into a `.print-sheets` layer
+  on `<body>` with its own `@page` size; `index.css` shows only that layer
+  while printing and keeps backgrounds (`print-color-adjust: exact`); and a
   **timeline stepper** (Order placed → Confirmed → Packed → Sent →
   Delivered, ticked with times; pickup shows "Picked up" and skips Sent; a
   cancelled order shows the stages it reached + Cancelled). The **status
@@ -3890,7 +3906,8 @@ frontend/
     │           ├── StoreDashboardPage.tsx # Manage landing: hero (stats + ONE next step), order chips, latest orders
     │           ├── StoreOrdersPage.tsx  # Seller orders list (status tabs, search, Load More)
     │           ├── StoreOrderDetailPage.tsx # One order: items, timeline, status actions + cancel
-    │           ├── orders/               # Parcels: ShipDialog, DeliveredDialog, ParcelCard
+    │           ├── orders/               # Parcels: ShipDialog, DeliveredDialog, ParcelCard;
+    │           │                        #   OrderLabelPage + ShippingLabel (courier label, A4 / 4×6)
     │           ├── orderMeta.tsx        # Shared status chips / payment labels / date formats
     │           ├── StorePublishCard.tsx # ShareActions: desktop StorePublishCard + phone StoreShareSheet; ShopNotLiveNudge
     │           ├── StoreDetailsPage.tsx # Name + logo upload (crop → progress → replace/remove)

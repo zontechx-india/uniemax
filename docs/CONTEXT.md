@@ -185,6 +185,12 @@ A single account can own multiple stores and switch between them.
   says so (they may be damaged), and a paid order is marked refunded
   (status only for gateway payments — the money is refunded from the
   Cashfree dashboard until the automatic refund call ships).
+  For packing, the order page prints two things: the **bill** that goes
+  inside the parcel for the customer (a receipt once paid, "Payment due" for
+  cash on delivery), and a **shipping label** pasted outside for the courier
+  — filled from the order, editable for that print, with a big COD amount or
+  PREPAID, one label per box, on A4 paper (two per sheet) or a 4 × 6 inch
+  label printer. The label shows no item names or prices.
 - **Bills (Overview → Bills, or Orders → Create a bill)** — for a customer
   who orders by phone or in the shop, the seller makes a bill from the
   shop's own products (search, categories, "often billed", sizes / colours

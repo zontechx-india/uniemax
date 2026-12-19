@@ -110,6 +110,9 @@ never ships to a shopper.
   mark delivered with an optional proof-of-delivery photo, and handle a parcel
   that came back — send it again, or cancel and choose whether the returned
   items go back in stock.
+- Packing prints: the order's bill for inside the parcel (receipt once paid,
+  "Payment due" for cash on delivery) and an editable courier label for the
+  outside (big COD amount or PREPAID, one per box, A4 two-per-sheet or 4 × 6 in).
 - Delivery address correction: the seller fixes an incomplete address until the
   order is delivered; the old address is kept and the customer is told.
 - Payout bank account (verified manually by platform staff).

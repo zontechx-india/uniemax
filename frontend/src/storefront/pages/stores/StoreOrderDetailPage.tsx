@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { BackLink } from '../../../shared/navTrail'
 import { toApiError } from '../../../shared/auth/http'
 import { copyToClipboard } from '../../../shared/share'
@@ -27,6 +27,7 @@ import {
   MapPinIcon,
   PencilIcon,
   PhoneCallIcon,
+  PrinterIcon,
   ReturnIcon,
   TruckIcon,
   UserIcon,
@@ -40,6 +41,7 @@ import { MoneyCard } from './orders/MoneyCard'
 import { OrderBillButtons } from '../../features/stores/OrderBillButtons'
 import type { PickedPhoto } from './orders/DeliveredDialog'
 import { ParcelCard } from './orders/ParcelCard'
+import { canPrintLabel } from './orders/ShippingLabel'
 import { ShipDialog } from './orders/ShipDialog'
 import { SupplierParts } from '../../../packages/dropship'
 import { PanelCard } from './ui/PanelCard'
@@ -694,6 +696,19 @@ export function StoreOrderDetailPage() {
                   paid={order.status === 'DELIVERED' || order.paymentStatus === 'PAID'}
                   version={`${order.status}:${order.paymentStatus}`}
                 />
+              )}
+
+              {/* Shipping label — pasted outside the parcel, for the courier (orders/OrderLabelPage.tsx) */}
+              {canPrintLabel(order) && (
+                <div>
+                  <Link to="label" className={buttonClass({ variant: 'secondary', size: 'md', full: true })}>
+                    <PrinterIcon className="h-4 w-4" />
+                    Print shipping label
+                  </Link>
+                  <p className="mt-2 text-hint text-muted">
+                    Paste it on the outside of the parcel, for the courier. No prices on it.
+                  </p>
+                </div>
               )}
 
               {/* Money — bill, how paid, fee, what the seller gets, settled or not */}

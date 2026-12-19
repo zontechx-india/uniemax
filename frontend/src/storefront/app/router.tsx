@@ -289,6 +289,13 @@ export const router = createBrowserRouter([
                       Component: (await import('../pages/stores/StoreOrderDetailPage')).StoreOrderDetailPage,
                     }),
                   },
+                  // The courier label for one order — filled from the order, editable, printed.
+                  {
+                    path: 'orders/:orderId/label',
+                    lazy: async () => ({
+                      Component: (await import('../pages/stores/orders/OrderLabelPage')).OrderLabelPage,
+                    }),
+                  },
                   // Seller bills — make a bill for a phone / in-shop customer
                   // and share its link (features/bills).
                   {
